@@ -46,7 +46,8 @@ def drm_client(info):
     match = re.fullmatch(r"(\d+)(?:\s+(B|KiB|MiB|GiB))?", amount)
     memory = None
     if match:
-        memory = int(match[1]) * 1024 ** [None, "KiB", "MiB", "GiB"].index(None if match[2] == "B" else match[2])
+        scale = {"B": 1, "KiB": 1024, "MiB": 1024**2, "GiB": 1024**3}
+        memory = int(match[1]) * scale[match[2] or "B"]
     return key, engines, memory
 
 

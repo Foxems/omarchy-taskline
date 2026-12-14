@@ -18,6 +18,7 @@ FocusScope {
   property string pending: ""
   property string message: ""
   property bool partial: false
+  property bool loaded: false
   readonly property string mode: startup ? "startup" : system ? "system" : "services"
   readonly property var filtered: {
     const term = search.text.trim().toLowerCase()
@@ -26,6 +27,7 @@ FocusScope {
   }
   function refresh(request = {}) {
     if (worker.running) return
+    loaded = false
     message = ""
     worker.command = ["python3","-I","-B","-S",
       decodeURIComponent(String(Qt.resolvedUrl("Manager.py")).replace(/^file:\/\//,"")),
@@ -59,9 +61,15 @@ FocusScope {
           manager.partial = !!result.partial
           manager.message = result.message || ""
         } catch (_) { manager.message = "manageError" }
+        manager.loaded = true
       }
     }
-    onExited: code => { if (code) manager.message = "manageError" }
+    onExited: code => {
+      if (code) {
+        manager.message = "manageError"
+        manager.loaded = true
+      }
+    }
   }
   ColumnLayout {
     anchors.fill: parent

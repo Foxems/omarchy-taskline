@@ -23,6 +23,7 @@ FocusScope {
   property var expanded: []
   property bool here: false
   readonly property string current: Hyprland.focusedMonitor?.activeWorkspace?.name || ""
+  readonly property bool contextOpen: menu.visible
   readonly property var fields: {
     let room = width - gap - Style.space(narrow ? 118 : 176)
     const result = []
@@ -145,7 +146,7 @@ FocusScope {
   }
   Keys.onEscapePressed: back()
   Keys.onPressed: event => {
-    if (pending) return
+    if (pending || menu.visible) return
     if (event.key === Qt.Key_Down) step(1)
     else if (event.key === Qt.Key_Up) step(-1)
     else if (event.key === Qt.Key_F && event.modifiers === Qt.ControlModifier) {
@@ -220,7 +221,7 @@ FocusScope {
           const r = identity.row
           if (!r || !table.prefs.icons) return ""
           const icon = r.icon || DesktopEntries.heuristicLookup(r.name)?.icon
-          if (icon && icon.startsWith("/usr/share/")) return "file://" + icon
+          if (icon && /^\/usr\/share\/(icons|pixmaps)\/(?!.*\.\.)[\w+./-]+\.(png|svg|xpm)$/i.test(icon)) return "file://" + icon
           return icon && /^[a-z0-9_.+-]+$/i.test(icon) ? Quickshell.iconPath(icon,true) : ""
         }
       }
@@ -413,7 +414,7 @@ FocusScope {
     anchors.fill: parent
     visible: false
     onActiveFocusChanged: if (!activeFocus && visible) visible = false
-    onVisibleChanged: if (!visible) search.forceActiveFocus()
+    onVisibleChanged: if (!visible && table.visible) search.forceActiveFocus()
     Keys.onEscapePressed: visible = false
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onClicked: menu.visible = false }
     Rectangle {
@@ -440,6 +441,7 @@ FocusScope {
               Layout.fillWidth: true
               enabled: !!modelData.handle
               text: table.strings.t("focusWindow") + " · " + (modelData.workspace + " " + modelData.monitor).replace(/[<>]/g,"")
+              tooltipText: modelData.title.replace(/[<>]/g,"")
               onClicked: table.activate(modelData)
             }
           }

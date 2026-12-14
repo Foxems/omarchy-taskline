@@ -125,7 +125,12 @@ ShellRoot {
           ]}
           break
         case 8:
-          check(find(manager, item => item.text === "<b>test</b>" && item.textFormat === Text.PlainText), "plain process name")
+          const cell = find(manager, item => item.text === "<b>test</b>" && item.textFormat === Text.PlainText)
+          check(cell, "plain process name")
+          events.mouseClick(cell,12,12,Qt.RightButton,Qt.NoModifier,0)
+          check(table.contextOpen && table.selected?.pid === 22,"right click selects the intended row")
+          events.keyClick(Qt.Key_Escape,0,0)
+          check(!table.contextOpen,"dismiss context menu")
           table.step(1)
           table.ask("force")
           check(table.pending === "force", "confirm before force quit")
@@ -140,6 +145,9 @@ ShellRoot {
           check(find(manager,item => item instanceof Plugin.Options), "settings")
           manager.preferences.change("threads",0)
           check(manager.preferences.columns[0] === "threads", "show column")
+          manager.preferences.icons = false
+          manager.preferences.resize("threads",12)
+          check(manager.preferences.widths.threads > 90, "resize column")
           win.render()
           break
         case 10:
@@ -151,17 +159,16 @@ ShellRoot {
         case 13: {
           const admin = find(manager,item => item instanceof Plugin.Manage)
           check(admin && admin.startup === (step === 12), "management navigation")
-          if (!admin.rows.length && !admin.message) { step--; return }
+          if (!admin.loaded) { step--; return }
           check(!admin.message,"management helper")
           win.render()
           if (admin.startup) {
-            const row = admin.rows.find(r => r.actions.length)
-            if (row) {
-              admin.ask(row,row.actions[0])
-              manager.go("cpu")
-              check(manager.section === "startup","protect confirmation")
-              admin.finish(false)
-            }
+            const row = admin.rows.find(r => r.id === "xdg:taskline-test.desktop")
+            check(row?.actions[0] === "disable","startup discovery")
+            admin.ask(row,row.actions[0])
+            manager.go("cpu")
+            check(manager.section === "startup","protect confirmation")
+            admin.finish(false)
           }
           break
         }

@@ -2,18 +2,30 @@ import QtQuick
 import QtCore
 import qs.Commons
 
-Settings {
+QtObject {
   id: prefs
-  location: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/foxems.taskline.ini"
-  property bool icons: true
-  property bool apps: false
-  property bool mine: false
-  property string sort: "cpu"
-  property bool descending: true
-  property int seconds: 60
-  property int interval: 2
-  property string order: defaults
-  property string sizes: "{}"
+  property alias icons: stored.icons
+  property alias apps: stored.apps
+  property alias mine: stored.mine
+  property alias sort: stored.sort
+  property alias descending: stored.descending
+  property alias seconds: stored.seconds
+  property alias interval: stored.interval
+  property alias order: stored.order
+  property alias sizes: stored.sizes
+  readonly property Settings storage: Settings {
+    id: stored
+    location: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/foxems.taskline.ini"
+    property bool icons: true
+    property bool apps: false
+    property bool mine: false
+    property string sort: "cpu"
+    property bool descending: true
+    property int seconds: 60
+    property int interval: 2
+    property string order: prefs.defaults
+    property string sizes: "{}"
+  }
   readonly property string defaults: "cpu,rss,workspace,pid,io"
   readonly property var fields: ["cpu","rss","workspace","pid","io","user","state","threads","age","gpu","vram","rx","tx"]
   readonly property var labels: ({rss:"memory",io:"diskIO",pid:"PID",vram:"VRAM",rx:"receive",tx:"send"})

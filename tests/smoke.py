@@ -16,6 +16,8 @@ with tempfile.TemporaryDirectory() as directory:
         for source in repo.glob(pattern):
             shutil.copy(source, work / "plugin")
     shutil.copy(repo / "tests/Smoke.qml", work / "shell.qml")
+    (work / "autostart").mkdir()
+    (work / "autostart/taskline-test.desktop").write_text("[Desktop Entry]\nType=Application\nName=Sample\nExec=true\n")
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software",
                XDG_CONFIG_HOME=directory, XDG_CACHE_HOME=directory)
     env.pop("WAYLAND_DISPLAY", None)
@@ -27,4 +29,7 @@ with tempfile.TemporaryDirectory() as directory:
     if (result.returncode or "Taskline smoke passed" not in result.stdout
             or "WARN qml" in result.stdout or "WARN scene" in result.stdout):
         raise SystemExit(result.stdout)
+    settings = (work / "foxems.taskline.ini").read_text()
+    if "icons=false" not in settings or 'order="threads,cpu' not in settings or "labels=" in settings:
+        raise SystemExit("Expected only user preferences to persist")
     print("Taskline smoke passed")

@@ -170,7 +170,7 @@ def handle(mode, request):
     action = request.get("action")
     if not row or action not in row["actions"] or row.get("version") != request.get("version"):
         return dict(data, message="changed")
-    if row["id"].startswith(("xdg:", "hypr:")):
+    if row.get("version"):
         change_file(row, action == "enable")
     else:
         systemctl(action, "--", row["id"])
