@@ -18,7 +18,7 @@
 
 ## Install
 
-Taskline **0.3.1** targets Omarchy **4.6.1**. It uses Python 3 and the standard library. Services require systemd; optional per-process TCP readings use `ss` from iproute2. No administrator access is requested.
+Taskline **0.3.2** targets Omarchy **4.6.1**. It uses Python 3 and the standard library. Services require systemd; optional per-process TCP readings use `ss` from iproute2. No administrator access is requested.
 
 ```sh
 omarchy plugin install https://github.com/Foxems/omarchy-taskline.git --enable
@@ -65,7 +65,7 @@ Select a process to see its parent PID, thread count and age. **End task** sends
 
 ## Performance
 
-Select a page or use `Ctrl+1` through `Ctrl+6`. `Ctrl+1` returns to Processes. Choose a 30-second, 1-, 5- or 15-minute range, hover for a sample, or pause to freeze. History starts when you open the dashboard and resets on resume. The sidebar shows meters until two measurements are available for each graph. Disk and Network show separate directions; the summary statistics use their combined rates.
+Select a page or use `Ctrl+1` through `Ctrl+6`. `Ctrl+1` returns to Processes. Choose a 30-second, 1-, 5- or 15-minute range, hover for a sample, or pause to freeze. Switching pages or opening Settings keeps history frozen. Resume to collect fresh details for another page and start a new history. The sidebar shows meters until two measurements are available for each graph. Disk and Network show separate directions; the summary statistics use their combined rates.
 
 <p align="center">
   <a href="assets/cpu.webp"><img src="assets/cpu.webp" width="49%" alt="CPU cores and SMT threads inside Switchboard"></a>
