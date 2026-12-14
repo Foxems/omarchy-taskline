@@ -89,7 +89,9 @@ Item {
             clearMessage.restart()
           }
           if (!feed.paused) {
-            refresh.interval = next.cpu === null || (next.rows?.length && next.rows[0].cpu === null) ? 450
+            // Get two real rate measurements before settling into the chosen cadence.
+            refresh.interval = next.cpu === null || (feed.full && feed.points.length < 3)
+              || (next.rows?.length && next.rows[0].cpu === null) ? 450
               : 1000 * ([1,2,5].includes(feed.preferences?.interval) ? feed.preferences.interval : 2)
             refresh.restart()
           }

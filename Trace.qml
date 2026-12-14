@@ -12,12 +12,15 @@ Canvas {
   readonly property bool throughput: field === "network" || field === "disk"
   readonly property bool split: throughput && !compact
   readonly property color secondary: Commons.Color.popups.text
-  readonly property real endTime: samples.length ? samples[samples.length - 1].time : 0
-  readonly property real span: Math.max(2,endTime - (samples[0]?.time || 0))
+  // Rate counters need a baseline. Only measured points belong on the time axis.
+  readonly property var points: samples.filter(p => p[field] != null)
+  readonly property real endTime: points.length ? points[points.length - 1].time : 0
+  readonly property real span: points.length > 1 ? endTime - points[0].time : 0
+  readonly property bool ready: span > 0
   readonly property var hovered: {
-    if (!probe.hovered || !samples.length) return null
+    if (!probe.hovered || !ready) return null
     const t = endTime - span * (1 - probe.point.position.x / Math.max(1,width))
-    return samples.reduce((a,b) => Math.abs(a.time-t) < Math.abs(b.time-t) ? a : b)
+    return points.reduce((a,b) => Math.abs(a.time-t) < Math.abs(b.time-t) ? a : b)
   }
   HoverHandler { id: probe; enabled: !trace.compact }
   Rectangle {
@@ -27,7 +30,9 @@ Canvas {
     color: trace.secondary
     x: trace.hovered ? (parent.width-1) * (1-(trace.endTime-trace.hovered.time)/trace.span) : 0
   }
-  readonly property real ceiling: throughput ? Math.max(1, ...samples.map(p => p[field] || 0)) : 100
+  readonly property real ceiling: throughput ? Math.max(1, ...points.map(p => p[field])) : 100
+  onWidthChanged: requestPaint()
+  onHeightChanged: requestPaint()
   onSamplesChanged: requestPaint()
   onFieldChanged: requestPaint()
   onInkChanged: requestPaint()
@@ -51,7 +56,19 @@ Canvas {
       }
       ctx.stroke()
     }
-    if (!samples.length) return
+    if (!ready) {
+      if (compact) {
+        const h = Style.space(3)
+        const y = Math.round((height-h)/2)
+        ctx.fillStyle = Util.alpha(ink,0.18)
+        ctx.fillRect(0,y,width,h)
+        if (!throughput && points.length) {
+          ctx.fillStyle = ink
+          ctx.fillRect(0,y,width * Math.min(1,points[0][field]/100),h)
+        }
+      }
+      return
+    }
     if (split) {
       plot(ctx, field + "Out", secondary)
       plot(ctx, field + "In", ink)
@@ -60,11 +77,12 @@ Canvas {
   function plot(ctx, key, tint) {
     let first = -1, x = 0, y = 0
     ctx.beginPath()
-    for (const sample of samples) {
+    for (const sample of points) {
       const value = sample[key]
       if (value == null) continue
       x = 1 + (width - 2) * (1 - (endTime - sample.time) / span)
-      y = height - 1 - (height - 2) * Math.min(1, value / ceiling)
+      const inset = compact ? 3 : 2
+      y = height - inset - (height - inset * 2) * Math.min(1, value / ceiling)
       if (first < 0) {
         first = x
         ctx.moveTo(x, y)
@@ -79,7 +97,9 @@ Canvas {
     ctx.closePath()
     ctx.fillStyle = Util.alpha(tint, split ? 0.07 : 0.16)
     ctx.fill()
-    ctx.fillStyle = tint
-    ctx.fillRect(x - 2, y - 2, 4, 4)
+    if (!compact) {
+      ctx.fillStyle = tint
+      ctx.fillRect(x - 2, y - 2, 4, 4)
+    }
   }
 }
