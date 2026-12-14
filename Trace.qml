@@ -10,6 +10,23 @@ Canvas {
   property color ink: Commons.Color.accent
   readonly property color grid: Util.alpha(Commons.Color.popups.text, 0.10)
   readonly property bool throughput: field === "network" || field === "disk"
+  readonly property bool split: throughput && !compact
+  readonly property color secondary: Commons.Color.popups.text
+  readonly property real endTime: samples.length ? samples[samples.length - 1].time : 0
+  readonly property real span: Math.max(2,endTime - (samples[0]?.time || 0))
+  readonly property var hovered: {
+    if (!probe.hovered || !samples.length) return null
+    const t = endTime - span * (1 - probe.point.position.x / Math.max(1,width))
+    return samples.reduce((a,b) => Math.abs(a.time-t) < Math.abs(b.time-t) ? a : b)
+  }
+  HoverHandler { id: probe; enabled: !trace.compact }
+  Rectangle {
+    visible: !!trace.hovered
+    height: parent.height
+    width: 1
+    color: trace.secondary
+    x: trace.hovered ? (parent.width-1) * (1-(trace.endTime-trace.hovered.time)/trace.span) : 0
+  }
   readonly property real ceiling: throughput ? Math.max(1, ...samples.map(p => p[field] || 0)) : 100
   onSamplesChanged: requestPaint()
   onFieldChanged: requestPaint()
@@ -35,14 +52,18 @@ Canvas {
       ctx.stroke()
     }
     if (!samples.length) return
-    const end = samples[samples.length - 1].time
-    const span = Math.max(2, end - samples[0].time)
+    if (split) {
+      plot(ctx, field + "Out", secondary)
+      plot(ctx, field + "In", ink)
+    } else plot(ctx,field,ink)
+  }
+  function plot(ctx, key, tint) {
     let first = -1, x = 0, y = 0
     ctx.beginPath()
     for (const sample of samples) {
-      const value = sample[field]
+      const value = sample[key]
       if (value == null) continue
-      x = 1 + (width - 2) * (1 - (end - sample.time) / span)
+      x = 1 + (width - 2) * (1 - (endTime - sample.time) / span)
       y = height - 1 - (height - 2) * Math.min(1, value / ceiling)
       if (first < 0) {
         first = x
@@ -50,15 +71,15 @@ Canvas {
       } else ctx.lineTo(x, y)
     }
     if (first < 0) return
-    ctx.strokeStyle = ink
+    ctx.strokeStyle = tint
     ctx.lineWidth = compact ? 1.5 : 2
     ctx.stroke()
     ctx.lineTo(x, height)
     ctx.lineTo(first, height)
     ctx.closePath()
-    ctx.fillStyle = Util.alpha(ink, 0.16)
+    ctx.fillStyle = Util.alpha(tint, split ? 0.07 : 0.16)
     ctx.fill()
-    ctx.fillStyle = ink
+    ctx.fillStyle = tint
     ctx.fillRect(x - 2, y - 2, 4, 4)
   }
 }

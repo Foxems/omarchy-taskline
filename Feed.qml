@@ -8,7 +8,11 @@ Item {
   property var preferences: null
   property var columns: []
   property string page: full ? "processes" : "quick"
-  property var history: []
+  property var points: []
+  readonly property var history: {
+    const span = [30,60,300,900].includes(preferences?.seconds) ? preferences.seconds : 60
+    return points.filter(p => points[points.length - 1].time - p.time <= span)
+  }
   property var frame: null
   property bool paused: false
   property bool failed: false
@@ -28,13 +32,14 @@ Item {
   function remember(next) {
     const point = {
       time: next.time, cpu: next.cpu, memory: 100 * next.used / next.ram,
+      diskIn: next.disk[0], diskOut: next.disk[1], networkIn: next.net[0], networkOut: next.net[1],
       disk: next.disk[0] == null ? null : next.disk[0] + next.disk[1],
       network: next.net[0] == null ? null : next.net[0] + next.net[1]
     }
     for (const gpu of next.gpus) point[gpu.id] = gpu.busy
-    const recent = history.filter(p => next.time - p.time <= 60)
+    const recent = points.filter(p => next.time - p.time <= 900)
     if (recent.length && next.time - recent[recent.length - 1].time < 0.35) recent.pop()
-    history = recent.slice(-59).concat(point)
+    points = recent.slice(-900).concat(point)
   }
   function act(row, action) {
     if (failed || waiting || !row?.allowed) return
@@ -43,7 +48,7 @@ Item {
   onPausedChanged: {
     if (paused) refresh.stop()
     else if (!waiting && frame && !failed) {
-      history = []
+      points = []
       request({reset: true})
     }
   }

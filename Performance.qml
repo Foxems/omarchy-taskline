@@ -186,12 +186,42 @@ Flickable {
       }
       RowLayout {
         Layout.fillWidth: true
-        Caption {
-          Layout.fillWidth: true
-          text: view.strings.t(chart.throughput ? "throughput" : "usage")
-                .arg(chart.throughput ? view.rate(chart.ceiling) : view.pct(100))
+        Caption { text: view.strings.t("history").arg(view.num(view.seconds)); Layout.fillWidth: true }
+        Repeater {
+          model: [30,60,300,900]
+          Control {
+            required property int modelData
+            text: modelData === 30 ? "30 s" : modelData / 60 + " min"
+            selected: view.dashboard.preferences.seconds === modelData
+            horizontalPadding: Style.space(6)
+            onClicked: view.dashboard.preferences.seconds = modelData
+          }
         }
-        Caption { text: view.strings.t("history").arg(view.num(view.seconds)) }
+      }
+      RowLayout {
+        visible: chart.split
+        Layout.fillWidth: true
+        Caption { color: chart.ink; opacity: 1; text: "━ " + view.strings.t(view.section === "network" ? "receive" : "read") }
+        Caption { text: "━ " + view.strings.t(view.section === "network" ? "send" : "write") }
+        Item { Layout.fillWidth: true }
+        Caption { text: "0 – " + view.rate(chart.ceiling) }
+      }
+      Caption {
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        maximumLineCount: 2
+        text: {
+          const p = chart.hovered
+          if (p) {
+            const label = view.strings.t("ago").arg(view.num(chart.endTime-p.time))
+            return label + "   " + (chart.split ? view.rate(p[chart.field+"In"]) + "   /   " + view.rate(p[chart.field+"Out"]) : view.pct(p[chart.field]))
+          }
+          const values = view.history.map(p => p[chart.field]).filter(v => v != null)
+          if (!values.length) return ""
+          const fmt = v => chart.split ? view.rate(v) : view.pct(v)
+          return (chart.split ? "Σ  " : "") + view.strings.t("stats").arg(fmt(Math.min(...values)))
+              .arg(fmt(values.reduce((a,b)=>a+b,0)/values.length)).arg(fmt(Math.max(...values)))
+        }
       }
     }
     Label {
