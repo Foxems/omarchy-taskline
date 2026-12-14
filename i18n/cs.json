@@ -91,6 +91,7 @@
   "denied": "Tento proces nelze ukončit.",
   "settings": "Nastavení",
   "appearance": "Vzhled",
+  "pausedHint": "Pro nové údaje obnovte měření.",
   "shortcut": "Klávesová zkratka",
   "shortcutLabel": "Otevřít Taskline pomocí Super + Shift + T",
   "shortcutHint": "Nahradí btop, zálohuje bindings.lua a znovu načte Hyprland. Vypnutím obnovíte původní zkratku.",

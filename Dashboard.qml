@@ -12,6 +12,7 @@ FocusScope {
   signal dismiss()
   signal returnToBoard()
   readonly property var dataNow: feed.frame
+  readonly property bool paused: feed.paused
   readonly property string section: feed.page
   readonly property bool compact: width < Style.space(790)
   readonly property int gap: Style.space(14)
@@ -197,7 +198,7 @@ FocusScope {
         text: strings.t(feed.paused ? "resume" : "pause")
         iconText: feed.paused ? "󰐊" : "󰏤"
         selected: feed.paused
-        enabled: !feed.failed
+        enabled: !feed.failed && !!feed.frame
         onClicked: feed.paused = !feed.paused
       }
       Control {

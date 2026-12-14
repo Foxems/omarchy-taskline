@@ -17,6 +17,7 @@ Item {
   property bool paused: false
   property bool failed: false
   property bool waiting: false
+  property bool resetPending: false
   property string message: ""
 
   function request(payload) {
@@ -25,9 +26,7 @@ Item {
     worker.write(JSON.stringify(Object.assign({page, columns}, payload)) + "\n")
   }
   onPageChanged: {
-    if (!frame || waiting || failed) return
-    if (paused) paused = false
-    else request({})
+    if (frame && !waiting && !failed && !paused) request({})
   }
   function remember(next) {
     const point = {
@@ -38,7 +37,8 @@ Item {
     }
     for (const gpu of next.gpus) point[gpu.id] = gpu.busy
     const recent = points.filter(p => next.time - p.time <= 900)
-    if (recent.length && next.time - recent[recent.length - 1].time < 0.35) recent.pop()
+    // Rapid tab switches must not keep replacing the last sample forever.
+    if (recent.length && next.time - recent[recent.length - 1].time < 0.35) return
     points = recent.slice(-900).concat(point)
   }
   function act(row, action) {
@@ -47,9 +47,10 @@ Item {
   }
   onPausedChanged: {
     if (paused) refresh.stop()
-    else if (!waiting && frame && !failed) {
+    else if (frame && !failed) {
       points = []
-      request({reset: true})
+      if (waiting) resetPending = true
+      else request({reset: true})
     }
   }
   Timer {
@@ -78,16 +79,22 @@ Item {
         try {
           const next = JSON.parse(line)
           feed.waiting = false
-          if (next.page !== feed.page) {
-            feed.request({})
-            return
-          }
-          if (feed.full) feed.remember(next)
-          feed.frame = next
           if (next.status) {
             feed.message = next.status
             clearMessage.restart()
           }
+          if (feed.resetPending) {
+            feed.resetPending = false
+            feed.request({reset:true})
+            return
+          }
+          if (feed.paused && feed.frame && !next.status) return
+          if (feed.full && !feed.paused) feed.remember(next)
+          if (next.page !== feed.page && !feed.paused) {
+            feed.request({})
+            return
+          }
+          feed.frame = next
           if (!feed.paused) {
             // Get two real rate measurements before settling into the chosen cadence.
             refresh.interval = next.cpu === null || (feed.full && feed.points.length < 3)

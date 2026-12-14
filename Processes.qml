@@ -24,6 +24,15 @@ FocusScope {
   property bool here: false
   readonly property string current: Hyprland.focusedMonitor?.activeWorkspace?.name || ""
   readonly property bool contextOpen: menu.visible
+  readonly property var desktopIcons: prefs.icons ? Apps.iconIndex(DesktopEntries.applications.values) : new Map()
+  readonly property var windowIcons: {
+    const icons = new Map()
+    if (prefs.icons) for (const row of sourceFeed.frame?.rows || []) {
+      const icon = windows.get(row.pid)?.[0]?.icon
+      if (icon && row.mine) icons.set(row.name,icon)
+    }
+    return icons
+  }
   readonly property var fields: {
     let room = width - gap - Style.space(narrow ? 118 : 176)
     const result = []
@@ -70,7 +79,7 @@ FocusScope {
     for (const r of sourceFeed.frame?.rows || []) {
       if (mine && !r.mine) continue
       const wins = windows.get(r.pid)
-      list.push(wins ? Object.assign({},r,{windows:wins, icon:wins[0].icon, workspace:wins.map(w => w.workspace).join(", ")}) : r)
+      list.push(wins ? Object.assign({},r,{windows:wins, icon:wins[0].icon, workspace:Apps.workspaceNames(wins) || null}) : r)
     }
     const matches = r => !filter || r.name.toLowerCase().includes(filter) || String(r.pid).includes(filter)
         || r.user.toLowerCase().includes(filter) || !!r.windows?.some(w => w.title.toLowerCase().includes(filter))
@@ -78,6 +87,7 @@ FocusScope {
       const x = a[key], y = b[key]
       if (x == null && y != null) return 1
       if (y == null && x != null) return -1
+      if (key === "workspace" && x && y && x !== y) return direction * Apps.compareLists(x,y)
       if (x !== y) return x < y ? -direction : direction
       if (key === "cpu" && a.rss !== b.rss) return b.rss - a.rss
       return a.pid - b.pid
@@ -231,7 +241,8 @@ FocusScope {
         sourceSize: Qt.size(width,height)
         source: {
           if (!taskName || !table.prefs.icons) return ""
-          const icon = appIcon || DesktopEntries.heuristicLookup(taskName)?.icon
+          const icon = appIcon || table.windowIcons.get(taskName) || Apps.iconFor(table.desktopIcons,taskName)
+            || DesktopEntries.heuristicLookup(taskName)?.icon
           if (icon && /^\/usr\/share\/(icons|pixmaps)\/(?!.*\.\.)[\w+./-]+\.(png|svg|xpm)$/i.test(icon)) return "file://" + icon
           return icon && /^[a-z0-9_.+-]+$/i.test(icon) ? Quickshell.iconPath(icon,true) : ""
         }
@@ -367,7 +378,7 @@ FocusScope {
         Label {
           anchors.centerIn: parent
           visible: !list.count
-          text: table.strings.t(table.sourceFeed.frame ? "empty" : "reading")
+          text: table.strings.t(table.sourceFeed.frame?.rows ? "empty" : table.sourceFeed.paused ? "pausedHint" : "reading")
         }
       }
     }

@@ -91,6 +91,7 @@
   "denied": "Can't stop this process.",
   "settings": "Settings",
   "appearance": "Appearance",
+  "pausedHint": "Resume to load fresh readings.",
   "shortcut": "Keyboard shortcut",
   "shortcutLabel": "Open Taskline with Super + Shift + T",
   "shortcutHint": "Replaces btop. Backs up bindings.lua and reloads Hyprland. Turn off to restore the original shortcut.",

@@ -182,7 +182,7 @@ Flickable {
         Caption {
           anchors.centerIn: parent
           visible: !chart.ready
-          text: view.strings.t("collecting")
+          text: view.strings.t(view.dashboard.paused ? "pausedHint" : "collecting")
         }
       }
       RowLayout {
@@ -238,6 +238,11 @@ Flickable {
       perRow: view.section === "gpu" ? 3 : 4
     }
     PanelSeparator { Layout.fillWidth: true }
+    Caption {
+      visible: view.dashboard.paused && !view.ready && chart.ready
+      Layout.fillWidth: true
+      text: view.strings.t("pausedHint")
+    }
     Loader {
       Layout.fillWidth: true
       active: view.ready

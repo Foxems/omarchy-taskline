@@ -66,6 +66,8 @@ ShellRoot {
     property bool captured: false
     property bool firstFrame: true
     property int shortcutStep: 0
+    property int frozenCount: 0
+    property var frozenFrame: null
     onTriggered: {
       try {
         if (firstFrame && manager.dataNow) {
@@ -102,6 +104,9 @@ ShellRoot {
         }
         switch (step++) {
         case 0:
+          check(["10","2","1","2, 11","2, 4"].sort(Apps.compareLists).join("|") === "1|2|2, 4|2, 11|10", "numeric workspace sorting")
+          const icons = Apps.iconIndex([{id:"org.valve.Steam",command:["/usr/bin/steam"],icon:"steam"}])
+          check(Apps.iconFor(icons,"steamwebhelper") === "steam", "worker icon")
           const footer = find(manager,item => item.objectName === "sidebarFooter")
           check(manager.compact || Math.abs(footer.y + footer.height - footer.parent.height) < 1, "anchored sidebar actions")
           const appRows = [
@@ -120,7 +125,10 @@ ShellRoot {
           break
         case 7:
           if (!table?.rows?.length) { step--; return }
+          check(table.sourceFeed.points.length >= 3, "fast page changes keep history")
           table.sourceFeed.paused = true
+          frozenCount = table.sourceFeed.points.length
+          frozenFrame = table.sourceFeed.frame
           events.keyClick(Qt.Key_Down, 0, 0)
           check(table.selected, "keyboard selection")
           const old = table.selected.pid
@@ -156,9 +164,11 @@ ShellRoot {
           table.ask("end")
           table.sourceFeed.frame = {ram: 1024, rows: [Object.assign({}, table.selected, {start: 18})]}
           check(!table.selected && !table.pending, "reused PID cancels confirmation")
+          table.sourceFeed.frame = frozenFrame
           manager.go("settings")
           break
         case 9: {
+          check(manager.paused && table.sourceFeed.points.length === frozenCount, "Settings preserves pause and graph history")
           const options = find(manager,item => item instanceof Plugin.Options)
           check(options && !options.shortcutMessage, "settings and shortcut helper")
           if (!options.shortcutState || options.changing) { step--; return }
@@ -180,6 +190,7 @@ ShellRoot {
         }
         case 10:
           manager.openSearch("Firefox")
+          check(manager.paused && table.sourceFeed.points.length === frozenCount, "return to paused table")
           check(table.query === "firefox", "Switchboard process search")
           manager.openSearch("startup")
           break
@@ -206,6 +217,7 @@ ShellRoot {
           manager.go("services")
           break
         case 14:
+          table.sourceFeed.paused = false
           manager.go("battery")
           break
         case 15:
