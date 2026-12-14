@@ -63,8 +63,9 @@ FocusScope {
   function same(a, b) {
     return !!a && !!b && a.pid === b.pid && a.start === b.start && a.name === b.name
   }
+  function focusSearch() { search.forceActiveFocus() }
   function sortBy(key) {
-    descending = sortKey === key ? !descending : key === "cpu" || key === "rss"
+    descending = sortKey === key ? !descending : ["cpu", "rss", "io"].includes(key)
     sortKey = key
     list.positionViewAtBeginning()
   }
@@ -155,7 +156,7 @@ FocusScope {
     height: table.lineHeight
     width: parent.width - table.gap
     Cell {
-      width: Math.max(0, columns.width - cpu.width - rss.width - pid.width - owner.width - status.width)
+      width: Math.max(0, columns.width - cpu.width - rss.width - pid.width - owner.width - status.width - io.width)
       field: "name"
       title: table.strings.t("name")
       value: {
@@ -175,7 +176,7 @@ FocusScope {
     }
     Cell {
       id: owner
-      width: columns.width >= Style.space(660) ? Style.space(132) : 0
+      width: columns.width >= Style.space(650) ? Style.space(96) : 0
       visible: width > 0
       field: "user"
       title: table.strings.t("user")
@@ -206,6 +207,15 @@ FocusScope {
       title: table.strings.t("memory")
       value: Format.size(I18n.formatNumber, columns.task?.rss)
       fraction: columns.task ? columns.task.rss / table.sourceFeed.frame.ram : 0
+    }
+    Cell {
+      id: io
+      width: columns.width >= Style.space(765) ? Style.space(116) : 0
+      visible: width > 0
+      numeric: true
+      field: "io"
+      title: table.strings.t("diskIO")
+      value: Format.rate(I18n.formatNumber, columns.task?.io)
     }
   }
 
@@ -246,13 +256,6 @@ FocusScope {
           table.mine = !table.mine
           list.positionViewAtBeginning()
         }
-      }
-      Control {
-        text: table.strings.t(table.sourceFeed.paused ? "resume" : "pause")
-        iconText: table.sourceFeed.paused ? "󰐊" : "󰏤"
-        bordered: true
-        selected: table.sourceFeed.paused
-        onClicked: table.sourceFeed.paused = !table.sourceFeed.paused
       }
     }
     Rectangle {

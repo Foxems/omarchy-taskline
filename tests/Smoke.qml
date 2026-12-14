@@ -11,32 +11,32 @@ ShellRoot {
   TestEvent { id: events }
   FloatingWindow {
     visible: true
-    implicitWidth: 1200
+    implicitWidth: 1416
     implicitHeight: 660
     Rectangle {
       id: canvas
       anchors.fill: parent
       color: Commons.Color.popups.background
-      Plugin.Dashboard {
+      Plugin.QuickView {
         id: quick
-        x: 845; y: 16
-        width: 325
+        x: 1060; y: 16
+        width: 337
         height: implicitHeight
-        full: false
         strings: catalog
       }
       Plugin.Dashboard {
         id: manager
         x: 16; y: 16
-        width: 805
-        height: implicitHeight
-        full: true
-        strings: catalog
+        width: Number(Quickshell.env("TEST_WIDTH")) || 1026
+        height: Number(Quickshell.env("TEST_HEIGHT")) || implicitHeight
       }
     }
     function render() {
       const path = Quickshell.env("TEST_SHOT")
-      if (path) canvas.grabToImage(result => result.saveToFile(path))
+      if (path) {
+        const output = path + "-" + manager.section + ".png"
+        canvas.grabToImage(result => result.saveToFile(output))
+      }
     }
     id: win
   }
@@ -56,10 +56,34 @@ ShellRoot {
     running: true
     repeat: true
     property int step: 0
+    property bool captured: false
     onTriggered: {
       try {
         if (step === 0 && (manager.dataNow?.cpu == null || quick.dataNow?.cpu == null)) return
         const table = find(manager, item => item instanceof Plugin.Processes)
+        if (step >= 2 && step <= 6) {
+          check(manager.section === ["cpu","memory","gpu","disk","network"][step-2], "page shortcut")
+          if (manager.dataNow.page !== manager.section) return
+          if (!captured) {
+            check(!manager.dataNow.rows, "no process scan on performance pages")
+            if (manager.section === "cpu") check(manager.dataNow.logical.length > 0, "logical CPU counters")
+            if (manager.section === "disk") {
+              const view = find(manager, item => item instanceof Plugin.Performance)
+              check(view && view.ready && Array.isArray(manager.dataNow.volumes), "storage data")
+              view.showVolumes = true
+            }
+            if (manager.section === "gpu" && manager.dataNow.gpus.length > 1) {
+              manager.gpuIndex = 1
+              check(manager.gpu.id === manager.dataNow.gpus[1].id, "GPU selection")
+            }
+            win.render()
+            captured = true
+          } else {
+            manager.go(["memory", "gpu", "disk", "network", "processes"][step++ - 2])
+            captured = false
+          }
+          return
+        }
         switch (step++) {
         case 0:
           check(!quick.dataNow.rows && table.rows.length > 0, "quick and full modes")
@@ -67,6 +91,10 @@ ShellRoot {
           win.render()
           break
         case 1:
+          events.keyClick(Qt.Key_2, Qt.ControlModifier, 0)
+          break
+        case 7:
+          if (!table?.rows?.length) { step--; return }
           table.sourceFeed.paused = true
           events.keyClick(Qt.Key_Down, 0, 0)
           check(table.selected, "keyboard selection")
@@ -87,7 +115,7 @@ ShellRoot {
             {name:"<b>test</b>", pid:22, start:17, user:"a", state:"R", cpu:25, rss:20, allowed:true, threads:1, age:2, parent:1}
           ]}
           break
-        case 2:
+        case 8:
           check(find(manager, item => item.text === "<b>test</b>" && item.textFormat === Text.PlainText), "plain process name")
           table.step(1)
           table.ask("force")

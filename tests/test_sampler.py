@@ -20,14 +20,34 @@ class SamplerTest(unittest.TestCase):
         self.assertEqual(t.rates(after, before, 2), [0, 2])
         self.assertEqual(t.rates(after, {}, 1), [None, None])
 
-    def test_quick_does_not_scan_processes(self):
-        with patch.object(t.os, "listdir", side_effect=AssertionError):
+    def test_only_process_page_scans_pids(self):
+        with patch.object(t, "process", side_effect=AssertionError):
             self.assertNotIn("rows", t.Sampler(False).sample())
+            sampler = t.Sampler(True)
+            for page in ("cpu", "disk", "network", "gpu", "memory"):
+                self.assertNotIn("rows", sampler.sample(page))
+
+    def test_thread_utilization_excludes_guest_and_io_wait(self):
+        now = t.cpu_times(b"cpu7 20 5 5 60 10 0 0 0 10 1")
+        self.assertEqual(t.utilization(now, (0, 0)), 30)
+        self.assertIsNone(t.utilization(now, None))
+        self.assertIsNone(t.utilization(now, now))
+
+    def test_storage_reports_interval_rates_not_lifetime_counters(self):
+        stats = t.drive("test", (400, 200, 600, 24, 110), (200, 100, 100, 20, 100), 2)
+        self.assertEqual((stats["read"], stats["write"], stats["busy"]), (100, 50, 25))
+        self.assertEqual((stats["iops"], stats["latency"]), (2, 2.5))
+
+    def test_do_not_poll_a_sleeping_gpu(self):
+        gpu = t.GPU.__new__(t.GPU)
+        gpu.device, gpu.info = "/test", {"id": "card5"}
+        with patch.object(t, "text", return_value="suspended"), patch.object(t, "number", side_effect=AssertionError):
+            self.assertEqual(gpu.sample(True), {"id": "card5", "asleep": True})
 
     def test_cpu_share_and_reused_pid(self):
         sampler = t.Sampler(True)
         row = t.process(os.getpid())
-        snapshots = [(i, i * 800, i * 600, {}, {}) for i in range(3)]
+        snapshots = [(i, i * 800, i * 600, {}, {}, {}) for i in range(3)]
         with patch.object(t, "counters", side_effect=snapshots), \
                 patch.object(t.os, "listdir", return_value=[str(row["pid"])]), \
                 patch.object(t, "process", side_effect=[row.copy(), dict(row, ticks=row["ticks"] + 100),

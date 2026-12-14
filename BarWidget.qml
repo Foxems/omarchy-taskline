@@ -32,6 +32,7 @@ BarWidget {
   Translations { id: catalog; directory: Qt.resolvedUrl("i18n") }
   ShellIpc {
     target: "foxems.taskline"
+    function embeddedVersion(): int { return 1 }
     function open(): void { root.bar.shell.summon(root.moduleName, "{}") }
   }
   WidgetButton {
@@ -50,16 +51,15 @@ BarWidget {
     bar: root.bar
     open: root.opened
     focusTarget: loadedContent
-    contentWidth: fittedContentWidth(Style.space(root.full ? 840 : 360))
+    contentWidth: fittedContentWidth(Style.space(root.full ? 1060 : 370))
     contentHeight: fittedContentHeight(loadedContentHeight)
     onVisibleChanged: if (!visible && !open) contentRequested = false
     content: root.full ? manager : quick
   }
   Component {
     id: quick
-    Taskline.Dashboard {
+    Taskline.QuickView {
       strings: catalog
-      full: false
       onExpand: root.open()
       onDismiss: root.close()
     }
@@ -67,8 +67,6 @@ BarWidget {
   Component {
     id: manager
     Taskline.Dashboard {
-      strings: catalog
-      full: true
       onDismiss: root.close()
     }
   }

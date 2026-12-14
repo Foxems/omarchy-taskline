@@ -19,6 +19,10 @@ function rate(n, value) {
   return value == null ? "—" : size(n, value) + "/s"
 }
 
+function temperature(n, value, suffix = "") {
+  return value == null ? "" : n(value, 0) + " °C" + suffix
+}
+
 function duration(n, seconds) {
   if (seconds == null) return "—"
   const days = Math.floor(seconds / 86400)

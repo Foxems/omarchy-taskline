@@ -8,185 +8,236 @@ import "Format.js" as Format
 
 FocusScope {
   id: page
-  required property var strings
-  required property bool full
-  readonly property var dataNow: feed.frame
-  readonly property bool wide: full && width >= Style.space(665)
-  readonly property int gap: Style.space(12)
-  signal expand()
+  property bool embedded: false
   signal dismiss()
-  implicitHeight: full ? Style.space(604) : body.implicitHeight
+  signal returnToBoard()
+  readonly property var dataNow: feed.frame
+  readonly property string section: feed.page
+  readonly property bool compact: width < Style.space(790)
+  readonly property int gap: Style.space(14)
+  readonly property var navigation: [
+    ["processes", "󰉹"], ["cpu", "󰻠"], ["memory", "󰍛"],
+    ["gpu", "󰢮"], ["disk", "󰋊"], ["network", "󰈀"]
+  ]
+  readonly property var gpu: dataNow?.gpus?.[gpuIndex] || dataNow?.gpus?.[0]
+  property int gpuIndex: 0
+  implicitWidth: Style.space(1026)
+  implicitHeight: Style.space(612)
   focus: true
-  Keys.onEscapePressed: dismiss()
-  Keys.onReturnPressed: if (!full) expand()
-  Keys.onEnterPressed: if (!full) expand()
 
-  Feed { id: feed; full: page.full }
+  Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  Feed { id: feed; full: true }
 
-  function capacity(used, total) {
-    if (!total) return "—"
-    const unit = 1024 ** 3
-    return I18n.formatNumber(used / unit, 2) + " / " + I18n.formatNumber(total / unit, 1) + " GiB"
+  function go(key) {
+    if (list.item?.pending || feed.failed) return
+    feed.page = key
+    if (key === "processes") list.item?.focusSearch()
+    else detail.item?.forceActiveFocus()
   }
-  component Meter: ColumnLayout {
-    id: meter
-    required property string label
-    required property string value
-    required property real fraction
-    Layout.fillWidth: true
-    spacing: Style.space(5)
-    RowLayout {
-      Layout.fillWidth: true
-      Label { text: meter.label; Layout.fillWidth: true }
-      Label { text: meter.value; font.bold: true }
-    }
+  function back() {
+    if (embedded) returnToBoard()
+    else dismiss()
+  }
+  function value(key) {
+    const d = dataNow
+    if (!d) return "—"
+    if (key === "processes") return d.rows ? strings.tn("count", d.rows.length).arg(I18n.formatNumber(d.rows.length)) : ""
+    if (key === "cpu") return Format.percent(I18n.formatNumber, d.cpu)
+    if (key === "gpu") return gpu?.asleep ? strings.t("sleeping") : Format.percent(I18n.formatNumber, gpu?.busy)
+    if (key === "memory") return Format.percent(I18n.formatNumber, 100 * d.used / d.ram)
+    const pair = key === "disk" ? d.disk : d.net
+    return Format.rate(I18n.formatNumber, pair?.[0] == null ? null : pair[0] + pair[1])
+  }
+  Keys.onEscapePressed: back()
+  Keys.onPressed: event => {
+    if (event.modifiers !== Qt.ControlModifier || event.key < Qt.Key_1 || event.key > Qt.Key_6) return
+    go(navigation[event.key - Qt.Key_1][0])
+    event.accepted = true
+  }
+
+  component Tab: Rectangle {
+    id: tab
+    required property string sectionKey
+    required property string glyph
+    readonly property bool selected: page.section === sectionKey
+    readonly property bool chart: !page.compact && sectionKey !== "processes"
+    readonly property string title: strings.t(sectionKey)
+    implicitHeight: Style.space(page.compact ? 36 : 65)
+    implicitWidth: Style.space(page.compact ? 102 : 192)
+    radius: Style.cornerRadius
+    activeFocusOnTab: true
+    Accessible.role: Accessible.PageTab
+    Accessible.name: title
+    Accessible.onPressAction: page.go(sectionKey)
+    color: selected ? Util.alpha(Commons.Color.accent, 0.14)
+         : hit.containsMouse || activeFocus ? Util.alpha(Commons.Color.popups.text, 0.07) : "transparent"
+    border.width: activeFocus ? 1 : 0
+    border.color: Commons.Color.accent
+    Keys.onReturnPressed: page.go(sectionKey)
+    Keys.onSpacePressed: page.go(sectionKey)
     Rectangle {
-      id: track
-      Layout.fillWidth: true
-      implicitHeight: Style.space(4)
-      color: Util.alpha(Commons.Color.popups.text, 0.14)
-      Rectangle {
-        height: parent.height
-        width: Math.round(track.width * Math.min(1, Math.max(0, meter.fraction)))
-        color: Commons.Color.accent
-      }
+      visible: tab.selected
+      anchors.left: parent.left
+      anchors.bottom: parent.bottom
+      width: page.compact ? parent.width : Style.space(3)
+      height: page.compact ? Style.space(2) : parent.height
+      color: Commons.Color.accent
     }
-  }
-  component Traffic: RowLayout {
-    id: traffic
-    required property string label
-    required property string first
-    required property string second
-    required property var rates
-    Layout.fillWidth: true
-    spacing: Style.space(12)
-    Label { text: traffic.label; Layout.fillWidth: true }
-    Repeater {
-      model: 2
-      RowLayout {
-        required property int index
-        Layout.preferredWidth: Style.space(page.wide ? 118 : 106)
-        Layout.fillWidth: false
+    RowLayout {
+      anchors.fill: parent
+      anchors.leftMargin: Style.space(10)
+      anchors.rightMargin: Style.space(9)
+      spacing: Style.space(7)
+      Label {
+        text: tab.glyph
+        visible: !page.compact
+        font.pixelSize: Style.space(18)
+        color: tab.selected ? Commons.Color.accent : Commons.Color.popups.text
+      }
+      ColumnLayout {
+        Layout.fillWidth: true
         spacing: Style.space(4)
         Label {
-          color: Commons.Color.accent
-          text: parent.index ? traffic.second : traffic.first
+          Layout.fillWidth: true
+          text: tab.title
           font.bold: true
+          horizontalAlignment: page.compact ? Text.AlignHCenter : Text.AlignLeft
         }
         Label {
           Layout.fillWidth: true
-          Layout.minimumWidth: 0
-          horizontalAlignment: Text.AlignRight
-          text: Format.rate(I18n.formatNumber, traffic.rates?.[parent.index])
+          visible: !page.compact && !!text
+          text: page.value(tab.sectionKey)
+          font.pixelSize: Style.font.bodySmall
+          opacity: 0.8
+        }
+      }
+      Loader {
+        active: tab.chart
+        visible: active
+        Layout.preferredWidth: Style.space(52)
+        Layout.preferredHeight: Style.space(32)
+        sourceComponent: Trace {
+          compact: true
+          samples: feed.history
+          field: tab.sectionKey === "gpu" ? page.gpu?.id || "" : tab.sectionKey
+          ink: tab.selected ? Commons.Color.accent : Util.alpha(Commons.Color.popups.text, 0.72)
         }
       }
     }
+    MouseArea {
+      id: hit
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: page.go(tab.sectionKey)
+    }
   }
+
   ColumnLayout {
-    id: body
     anchors.fill: parent
     spacing: page.gap
     RowLayout {
       Layout.fillWidth: true
       spacing: Style.space(9)
-      Label {
-        text: "󰐰"
-        font.pixelSize: Style.space(22)
-        color: Commons.Color.accent
+      Control {
+        visible: page.embedded
+        text: page.compact ? "" : "Switchboard"
+        iconText: I18n.rightToLeft ? "󰁔" : "󰁍"
+        tooltipText: "Switchboard"
+        onClicked: page.returnToBoard()
       }
-      Label { text: "Taskline"; font.pixelSize: Style.font.heading; font.bold: true }
+      Label { text: "󰐰"; color: Commons.Color.accent; font.pixelSize: Style.space(23) }
+      Label { text: "Taskline"; font.bold: true; font.pixelSize: Style.font.heading }
       Item { Layout.fillWidth: true }
       Label {
-        visible: page.wide && !!page.dataNow?.swap
-        text: page.strings.t("swap") + "  " + page.capacity(page.dataNow?.swapped, page.dataNow?.swap)
-        opacity: 0.75
+        visible: !page.compact
+        opacity: 0.7
+        text: strings.t("uptime").arg(Format.duration(I18n.formatNumber, page.dataNow?.uptime))
         Layout.rightMargin: page.gap
       }
-      Label {
-        text: page.strings.t("uptime").arg(Format.duration(I18n.formatNumber, page.dataNow?.uptime))
-        opacity: 0.75
+      Control {
+        text: strings.t(feed.paused ? "resume" : "pause")
+        iconText: feed.paused ? "󰐊" : "󰏤"
+        bordered: true
+        selected: feed.paused
+        enabled: !feed.failed
+        onClicked: feed.paused = !feed.paused
       }
       Control {
-        visible: page.full
         iconText: "󰅖"
-        tooltipText: page.strings.t("close")
+        tooltipText: strings.t("close")
         onClicked: page.dismiss()
       }
     }
     PanelSeparator { Layout.fillWidth: true }
-    GridLayout {
-      visible: !feed.failed && (!page.full || page.height >= Style.space(375))
-      Layout.fillWidth: true
-      columns: page.wide ? 2 : 1
-      columnSpacing: page.gap * 3
-      rowSpacing: page.gap
-      ColumnLayout {
-        Layout.fillWidth: true
-        Layout.preferredWidth: 1
-        spacing: page.gap
-        Meter {
-          label: "CPU"
-          value: Format.percent(I18n.formatNumber, page.dataNow?.cpu)
-          fraction: (page.dataNow?.cpu || 0) / 100
-        }
-        Meter {
-          label: page.strings.t("memory")
-          value: page.capacity(page.dataNow?.used, page.dataNow?.ram)
-          fraction: page.dataNow ? page.dataNow.used / page.dataNow.ram : 0
-        }
-        RowLayout {
-          visible: !page.wide && !!page.dataNow?.swap
-          Label { text: page.strings.t("swap"); Layout.fillWidth: true }
-          Label { text: page.capacity(page.dataNow?.swapped, page.dataNow?.swap) }
-        }
-      }
-      ColumnLayout {
-        Layout.fillWidth: true
-        Layout.preferredWidth: 1
-        spacing: page.wide ? Style.space(17) : page.gap
-        Traffic {
-          label: page.strings.t("network")
-          first: "↓"
-          second: "↑"
-          rates: page.dataNow?.net
-        }
-        Traffic {
-          label: page.strings.t("disk")
-          first: "R"
-          second: "W"
-          rates: page.dataNow?.disk
-        }
-      }
-    }
     Label {
       visible: feed.failed
       Layout.fillWidth: true
       Layout.fillHeight: true
-      text: page.strings.t("failed")
+      text: strings.t("failed")
       wrapMode: Text.WordWrap
       maximumLineCount: 4
     }
-    Control {
-      visible: !page.full && !feed.failed
-      Layout.fillWidth: true
-      Layout.topMargin: Style.space(4)
-      text: page.strings.t("expand")
-      bordered: true
-      iconText: "󰨇"
-      onClicked: page.expand()
-    }
-    Loader {
-      active: page.full && !feed.failed
-      visible: active
-      focus: active
+    GridLayout {
+      visible: !feed.failed
       Layout.fillWidth: true
       Layout.fillHeight: true
-      Layout.minimumHeight: 0
-      sourceComponent: Processes {
-        sourceFeed: feed
-        strings: page.strings
-        onDismiss: page.dismiss()
+      columns: page.compact ? 1 : 2
+      columnSpacing: page.gap
+      rowSpacing: page.gap
+      Flickable {
+        id: rail
+        Layout.fillHeight: !page.compact
+        Layout.fillWidth: page.compact
+        Layout.preferredWidth: page.compact ? 1 : Style.space(192)
+        Layout.preferredHeight: page.compact ? tabs.height : 1
+        contentWidth: tabs.width
+        contentHeight: tabs.height
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        enabled: !list.item?.pending
+        Grid {
+          id: tabs
+          columns: page.compact ? (rail.width < Style.space(560) ? 3 : 6) : 1
+          spacing: Style.space(4)
+          Repeater {
+            model: page.navigation
+            Tab {
+              required property var modelData
+              sectionKey: modelData[0]
+              glyph: modelData[1]
+              width: Math.floor((rail.width - (tabs.columns - 1) * tabs.spacing) / tabs.columns)
+            }
+          }
+        }
+      }
+      Item {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        Loader {
+          id: list
+          anchors.fill: parent
+          active: !feed.failed
+          visible: page.section === "processes"
+          focus: visible
+          sourceComponent: Processes {
+            sourceFeed: feed
+            strings: page.catalog
+            onDismiss: page.back()
+          }
+        }
+        Loader {
+          id: detail
+          anchors.fill: parent
+          active: page.section !== "processes" && !feed.failed
+          focus: active
+          sourceComponent: Performance {
+            dashboard: page
+            history: feed.history
+          }
+        }
       }
     }
   }
+  readonly property alias catalog: strings
 }
