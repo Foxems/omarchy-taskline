@@ -18,7 +18,7 @@
 
 ## Install
 
-Taskline **0.2.0** targets Omarchy **4.6.1**. It uses Python 3 and the standard library.
+Taskline **0.3.0** targets Omarchy **4.6.1**. It uses Python 3 and the standard library. Services require systemd; optional per-process TCP readings use `ss` from iproute2. No administrator access is requested.
 
 ```sh
 omarchy plugin install https://github.com/Foxems/omarchy-taskline.git --enable
@@ -28,6 +28,8 @@ omarchy plugin install https://github.com/Foxems/omarchy-taskline.git --enable
 
 Already installed? Run `omarchy plugin update foxems.taskline` and, if you use it, `omarchy plugin update foxems.switchboard`. If Tasks still opens at the bar, run `omarchy restart shell` once to reload both plugins.
 
+With **Switchboard 0.6.1** or newer, type `> tasks firefox` to filter the table. Replace `firefox` with `cpu`, `memory`, `gpu`, `disk`, `network`, `battery`, `startup`, `services` or `settings` to open that page instead.
+
 To open the full view from a keybinding, use `omarchy-shell shell summon foxems.taskline '{}'`. Taskline doesn't change existing shortcuts.
 
 ## Removal
@@ -36,15 +38,27 @@ Run `omarchy plugin disable foxems.taskline` to take Taskline off the bar withou
 
 ## Find a task
 
-Type a name, PID or user. **Apps** narrows the list to processes with Hyprland windows and lets you search window titles. **Mine only** hides other users' processes. Click a column heading to sort, or **Pause** to keep the rows still. Use the arrow keys to select a row, `Ctrl+F` to search and `Esc` to go back.
+Type a name, PID, window title or user. **Apps** groups windows and their workers; click a group to expand it. **This workspace** filters to windows on your current Hyprland workspace. **Mine only** hides other users' processes. Right-click a row to switch to a window, copy a process ID or see available actions. Click a column heading to sort, or **Pause** to keep rows still. Use the arrow keys to select a row, `Ctrl+F` to search and `Esc` to go back.
+
+Open **Settings** or right-click a column heading. Toggle icons, change refresh speed or click a column to add or remove it. Use the arrows to move columns and `+` / `−` to resize them. The first columns that fit are shown. **Reset settings** restores the defaults. Preferences live in `$XDG_CONFIG_HOME/foxems.taskline.ini` (normally `~/.config/foxems.taskline.ini`) and remain after uninstall.
 
 Select a process to see its parent PID, thread count and age. **End task** sends `SIGTERM`. If the process won't exit, **Force quit** sends `SIGKILL` and can lose unsaved work. Both ask first and target one process, not its children. Taskline rechecks the process identity and signals it through a Linux PID file descriptor. Other users' processes and core session processes such as Hyprland are read-only.
 
 <p align="center"><img src="assets/divider.svg" width="100%" alt=""></p>
 
+## Startup and services
+
+**Startup** changes the next sign-in, not the current session. Choose **Apps only** to hide user services. Review the name and source before confirming.
+
+- For XDG autostart, Taskline sets `Hidden` in your own desktop file or creates a user override under `autostart/`. It never edits a system file. Re-enabling a copied entry keeps the user copy.
+- For Hyprland, only simple standalone `o.launch_on_start("…")` lines in your `hypr/autostart.lua` are supported. Taskline comments out the line and can restore it. Custom scripts, other Lua expressions and arbitrary commented lines are not interpreted.
+- For eligible user services, **Enable** and **Disable** use `systemctl --user`. Enabled does not guarantee a service runs at login; disabled services can still start on demand.
+
+**Services** lists loaded units. Search by name, filter failed units or select **System** for a read-only view. Starting, stopping or restarting an eligible user service takes effect immediately after confirmation and can interrupt apps. Use **Refresh** to check the latest state. Some session services are read-only.
+
 ## Performance
 
-Select a page on the left or use `Ctrl+1` through `Ctrl+6`. The graphs show up to a minute of readings from the current session. `Ctrl+1` returns to Processes.
+Select a page or use `Ctrl+1` through `Ctrl+6`. `Ctrl+1` returns to Processes. Choose a 30-second, 1-, 5- or 15-minute range, hover for a sample, or pause to freeze. History starts when you open the dashboard and resets on resume. Disk and Network show separate directions; the summary statistics use their combined rates.
 
 <p align="center">
   <a href="assets/cpu.webp"><img src="assets/cpu.webp" width="49%" alt="CPU cores and SMT threads inside Switchboard"></a>
@@ -60,17 +74,20 @@ Select a page on the left or use `Ctrl+1` through `Ctrl+6`. The graphs show up t
 | **GPU** | Switch between devices to compare utilization and VRAM. Clock, hotspot, temperature, power and fan speed depend on the driver. |
 | **Disk** | **Physical drives** shows throughput, active time, IOPS and latency. **Mounted filesystems** shows available space by mount point, including encrypted volumes. |
 | [**Network**](assets/network.webp) | Compare download and upload rates by adapter. Totals are the interface's byte counters, not a monthly data allowance. |
+| **Battery** | Appears on systems with a laptop battery. Check health, cycles, charge, power and estimated time remaining. Missing driver readings appear as dashes. |
 
 ## Reading the numbers
 
 - CPU is the share of the whole machine over the last interval. One busy core on an eight-thread CPU is about 12.5%. A dash means there isn't a measurement yet or the counter is unavailable.
 - Memory in the overview is total RAM minus `MemAvailable`. The table shows resident memory (RSS), including shared pages. Adding the rows won't give you total RAM use.
 - Disk I/O in Processes combines storage reads and writes for your own readable processes. Buffered writes, shared work and caching mean the column won't sum to physical throughput. Average drive latency covers completed reads and writes.
-- Network and Disk graphs combine both directions. Taskline counts devices with hardware links in sysfs, skipping loopback, virtual interfaces, partitions and stacked volumes.
+- Network and Disk sidebar totals combine both directions. Taskline counts devices with hardware links in sysfs, skipping loopback, virtual interfaces, partitions and stacked volumes.
 - GPU readings come from Linux DRM and hwmon. Tested with AMDGPU. Drivers that don't expose `gpu_busy_percent` or VRAM counters may show only device information. Suspended GPUs are left asleep.
-- The list excludes kernel threads and unreadable processes. Linux can shorten process names. The Apps view shows individual processes, not the combined usage of a browser and its workers.
+- The list excludes kernel threads and unreadable processes. Linux can shorten process names. **Apps** attributes descendants to the nearest window-owning ancestor of the same user and groups matching app IDs. Detached workers may be missing and shared memory may count more than once. Expand a group to act on one process, never the entire group.
+- Optional **GPU** and **VRAM** columns read accessible DRM clients from `/proc` for your user. GPU estimates activity from the busiest reported engine per client, not the whole card. Shared client IDs count once. Driver support varies.
+- Optional **Download** and **Upload** columns estimate live TCP rates from changes in received and acknowledged bytes. Only connections with a single visible owner that survive two samples count. Short transfers, UDP and QUIC are not included. These rates can include local traffic. A dash means no measurement.
 
-Taskline starts one local helper while open. It reads Linux counters every two seconds after the initial sample. Only Processes scans PIDs, up to 8,192. Closing the panel or returning to Switchboard stops the helper. No history, command lines or window titles are written to disk.
+Taskline samples locally every two seconds by default. Only Processes scans PIDs, up to 8,192. Extra GPU and TCP work runs only for visible columns. Startup and Services use a separate one-shot helper on entry, refresh or action. Closing the panel or returning to Switchboard stops sampling. Taskline does not log readings, command lines or window titles.
 
 ## Checks
 
