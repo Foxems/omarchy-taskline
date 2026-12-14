@@ -1,0 +1,53 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import Manager as m
+
+
+class ManagerTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.user = Path(directory.name) / "user"
+        self.system = Path(directory.name) / "system"
+        self.enterContext(patch.object(m, "CONFIG", self.user))
+        self.enterContext(patch.object(m, "SYSTEM", [self.system]))
+        self.ctl = self.enterContext(patch.object(m, "systemctl", return_value=b"[]"))
+
+    def test_xdg_override_does_not_modify_vendor_or_secondary_sections(self):
+        path = self.system / "autostart/demo.desktop"
+        path.parent.mkdir(parents=True)
+        data = "[Desktop Entry]\nType=Application\nExec=demo\nName=Demo\n[Desktop Action A]\nHidden=true\n"
+        path.write_text(data)
+        row, = m.load("startup")["rows"]
+        off, = m.handle("startup", dict(row, action="disable"))["rows"]
+        self.assertEqual(off["status"], "disabled")
+        on, = m.handle("startup", dict(off, action="enable"))["rows"]
+        self.assertEqual(on["status"], "enabled")
+        self.assertEqual(path.read_text(), data)
+        self.assertIn("[Desktop Action A]\nHidden=true", (self.user / "autostart/demo.desktop").read_text())
+
+    def test_hypr_roundtrip_and_stale_confirmation(self):
+        path = self.user / "hypr/autostart.lua"
+        path.parent.mkdir(parents=True)
+        data = '-- something\n  o.launch_on_start("demo --quiet")\nlocal custom = true\n'
+        path.write_text(data)
+        row, = m.load("startup")["rows"]
+        off, = m.handle("startup", dict(row, action="disable"))["rows"]
+        self.assertEqual(off["status"], "disabled")
+        m.handle("startup", dict(off, action="enable"))
+        self.assertEqual(path.read_text(), data)
+        path.write_text(data + "-- new\n")
+        self.assertEqual(m.handle("startup", dict(row, action="disable"))["message"], "changed")
+        self.assertEqual(path.read_text(), data + "-- new\n")
+
+    def test_service_scope_and_eligible_actions_are_rechecked(self):
+        self.ctl.return_value = b'[{"unit":"demo.service","active":"active","load":"loaded"}]'
+        request = dict(id="demo.service", action="stop")
+        self.assertEqual(m.handle("system", request)["message"], "changed")
+        self.assertEqual(m.handle("services", dict(request, action="enable"))["message"], "changed")
+        self.assertFalse(any(c.args[0] in ("stop", "enable") for c in self.ctl.call_args_list))
+        m.handle("services", request)
+        self.ctl.assert_any_call("stop", "--", "demo.service")

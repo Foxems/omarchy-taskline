@@ -1,0 +1,213 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls as Controls
+import Quickshell.Io
+import qs.Commons
+import qs.Commons as Commons
+import qs.Ui
+
+FocusScope {
+  id: manager
+  required property var strings
+  required property bool startup
+  property bool system: false
+  property bool failedOnly: false
+  property var rows: []
+  property var target: null
+  property string pending: ""
+  property string message: ""
+  property bool partial: false
+  readonly property string mode: startup ? "startup" : system ? "system" : "services"
+  readonly property var filtered: {
+    const term = search.text.trim().toLowerCase()
+    return rows.filter(r => (startup || !failedOnly || r.status === "failed")
+      && (r.name + " " + r.source).toLowerCase().includes(term))
+  }
+  function refresh(request = {}) {
+    if (worker.running) return
+    message = ""
+    worker.command = ["python3","-I","-B","-S",
+      decodeURIComponent(String(Qt.resolvedUrl("Manager.py")).replace(/^file:\/\//,"")),
+      mode, JSON.stringify(request)]
+    worker.running = true
+  }
+  function ask(row,action) {
+    target = row
+    pending = action
+    cancel.forceActiveFocus()
+  }
+  function finish(ok) {
+    if (ok) refresh({id:target.id, action:pending, version:target.version})
+    pending = ""
+    target = null
+    search.forceActiveFocus()
+  }
+  Keys.onEscapePressed: event => {
+    if (pending) finish(false)
+    else if (search.text) search.clear()
+    else event.accepted = false
+  }
+  Component.onCompleted: refresh()
+  Process {
+    id: worker
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          const result = JSON.parse(text)
+          manager.rows = result.rows
+          manager.partial = !!result.partial
+          manager.message = result.message || ""
+        } catch (_) { manager.message = "manageError" }
+      }
+    }
+    onExited: code => { if (code) manager.message = "manageError" }
+  }
+  ColumnLayout {
+    anchors.fill: parent
+    spacing: Style.space(10)
+    enabled: !manager.pending
+    RowLayout {
+      Label {
+        Layout.fillWidth: true
+        text: manager.strings.t(manager.startup ? "startup" : "services")
+        font.bold: true
+        font.pixelSize: Style.font.heading
+      }
+      Repeater {
+        model: manager.startup ? [] : ["yourServices","system"]
+        Control {
+          required property string modelData
+          text: manager.strings.t(modelData)
+          selected: manager.system === (modelData === "system")
+          enabled: !worker.running
+          onClicked: {
+            if (selected) return
+            manager.rows = []
+            manager.system = modelData === "system"
+            manager.refresh()
+          }
+        }
+      }
+      Control {
+        text: manager.strings.t("reload")
+        bordered: true
+        enabled: !worker.running
+        onClicked: manager.refresh()
+      }
+    }
+    Label {
+      Layout.fillWidth: true
+      wrapMode: Text.WordWrap
+      maximumLineCount: 3
+      opacity: 0.8
+      text: manager.strings.t(manager.startup ? "startupHint" : manager.system ? "systemHint" : "serviceHint")
+    }
+    RowLayout {
+      TextField {
+        id: search
+        Layout.fillWidth: true
+        Layout.minimumWidth: 1
+        maximumLength: 128
+        placeholderText: manager.strings.t("find")
+        focus: true
+        onTextChanged: list.positionViewAtBeginning()
+      }
+      Control {
+        visible: !manager.startup
+        selected: manager.failedOnly
+        bordered: true
+        text: manager.strings.t("failedOnly")
+        onClicked: manager.failedOnly = !manager.failedOnly
+      }
+    }
+    Label {
+      visible: !!text
+      Layout.fillWidth: true
+      maximumLineCount: 3
+      wrapMode: Text.WordWrap
+      color: Commons.Color.accent
+      text: worker.running ? manager.strings.t("loading")
+        : manager.message ? manager.strings.t(manager.message)
+        : manager.partial ? manager.strings.t("partial")
+        : !list.count ? manager.strings.t("noItems") : ""
+    }
+    ListView {
+      id: list
+      Layout.fillWidth: true
+      Layout.fillHeight: true
+      Layout.minimumHeight: 0
+      clip: true
+      reuseItems: true
+      boundsBehavior: Flickable.StopAtBounds
+      Controls.ScrollBar.vertical: Controls.ScrollBar {}
+      model: manager.filtered
+      delegate: ColumnLayout {
+        id: line
+        required property var modelData
+        width: list.width - Style.space(12)
+        spacing: Style.space(6)
+        RowLayout {
+          Layout.fillWidth: true
+          Layout.topMargin: Style.space(6)
+          ColumnLayout {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 1
+            Label { Layout.fillWidth: true; font.bold: true; text: line.modelData.name }
+            Label { Layout.fillWidth: true; font.pixelSize: Style.font.bodySmall; opacity: 0.7; text: line.modelData.source }
+          }
+          Label {
+            text: manager.strings.t("status." + line.modelData.status,line.modelData.status)
+            color: line.modelData.status === "failed" ? Commons.Color.urgent
+              : ["active","enabled"].includes(line.modelData.status) ? Commons.Color.accent : Commons.Color.popups.text
+          }
+          Repeater {
+            model: line.modelData.actions
+            Control {
+              required property string modelData
+              text: manager.strings.t(modelData)
+              enabled: !worker.running
+              bordered: true
+              onClicked: manager.ask(line.modelData,modelData)
+            }
+          }
+        }
+        PanelSeparator { Layout.fillWidth: true }
+      }
+    }
+  }
+  Rectangle {
+    visible: !!manager.pending
+    anchors.fill: parent
+    color: Commons.Color.popups.background
+    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
+    ColumnLayout {
+      anchors.centerIn: parent
+      width: Math.min(parent.width,Style.space(500))
+      spacing: Style.space(12)
+      Label {
+        font.bold: true
+        Layout.fillWidth: true
+        wrapMode: Text.WrapAnywhere
+        maximumLineCount: 3
+        text: manager.target ? manager.strings.t(manager.pending) + " · " + manager.target.name : ""
+      }
+      Label { Layout.fillWidth: true; text: manager.target?.source || "" }
+      Label {
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        maximumLineCount: 5
+        text: manager.strings.t(manager.startup ? "startupConfirm" : "serviceConfirm")
+      }
+      RowLayout {
+        Layout.alignment: Qt.AlignRight
+        Control { id: cancel; text: manager.strings.t("cancel"); onClicked: manager.finish(false) }
+        Control {
+          bordered: true
+          text: manager.pending ? manager.strings.t(manager.pending) : ""
+          onClicked: manager.finish(true)
+        }
+      }
+    }
+  }
+}

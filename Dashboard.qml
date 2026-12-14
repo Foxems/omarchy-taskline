@@ -15,11 +15,14 @@ FocusScope {
   readonly property string section: feed.page
   readonly property bool compact: width < Style.space(790)
   readonly property int gap: Style.space(14)
+  readonly property bool hasBattery: !!dataNow?.batteries?.length
+  readonly property bool managing: section === "startup" || section === "services"
+  readonly property bool confirming: !!list.item?.pending || !!management.item?.pending
   readonly property var navigation: [
     ["processes", "󰉹"], ["cpu", "󰻠"], ["memory", "󰍛"],
     ["gpu", "󰢮"], ["disk", "󰋊"], ["network", "󰈀"]
-  ].concat(dataNow?.batteries?.length ? [["battery","󰁹"]] : [])
-  onNavigationChanged: if (section === "battery" && !dataNow?.batteries?.length) go("processes")
+  ].concat(hasBattery ? [["battery","󰁹"]] : [], [["startup","󰐊"],["services","󰒓"]])
+  onHasBatteryChanged: if (section === "battery" && !hasBattery) go("processes")
   readonly property var gpu: dataNow?.gpus?.[gpuIndex] || dataNow?.gpus?.[0]
   property int gpuIndex: 0
   implicitWidth: Style.space(1026)
@@ -33,10 +36,11 @@ FocusScope {
   Feed { id: feed; full: true; preferences: prefs; columns: list.item?.fields || [] }
 
   function go(key) {
-    if (list.item?.pending || feed.failed) return
+    if (confirming || feed.failed) return
     if (key === "settings" && section !== key) previous = section
     feed.page = key
     if (key === "processes") list.item?.focusSearch()
+    else if (managing) management.item?.forceActiveFocus()
     else if (key === "settings") options.item?.forceActiveFocus()
     else detail.item?.forceActiveFocus()
   }
@@ -46,6 +50,7 @@ FocusScope {
   }
   function value(key) {
     const d = dataNow
+    if (key === "startup" || key === "services") return ""
     if (!d) return "—"
     if (key === "battery") return Format.percent(I18n.formatNumber,d.batteries?.[0]?.charge)
     if (key === "processes") return d.rows ? strings.tn("count", d.rows.length).arg(I18n.formatNumber(d.rows.length)) : ""
@@ -67,9 +72,9 @@ FocusScope {
     required property string sectionKey
     required property string glyph
     readonly property bool selected: page.section === sectionKey
-    readonly property bool chart: !page.compact && !["processes","battery"].includes(sectionKey)
+    readonly property bool chart: !page.compact && ["cpu","gpu","disk","network","memory"].includes(sectionKey)
     readonly property string title: strings.t(sectionKey)
-    implicitHeight: Style.space(page.compact ? 36 : 65)
+    implicitHeight: Style.space(page.compact ? 32 : ["startup","services"].includes(sectionKey) ? 42 : 57)
     implicitWidth: Style.space(page.compact ? 102 : 192)
     radius: Style.cornerRadius
     activeFocusOnTab: true
@@ -170,7 +175,7 @@ FocusScope {
         onClicked: page.go(selected ? page.previous : "settings")
       }
       Control {
-        visible: page.section !== "settings"
+        visible: page.section !== "settings" && !page.managing
         text: strings.t(feed.paused ? "resume" : "pause")
         iconText: feed.paused ? "󰐊" : "󰏤"
         bordered: true
@@ -210,10 +215,10 @@ FocusScope {
         contentHeight: tabs.height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        enabled: !list.item?.pending
+        enabled: !page.confirming
         Grid {
           id: tabs
-          columns: page.compact ? (rail.width < Style.space(560) ? 3 : 6) : 1
+          columns: page.compact ? (rail.width < Style.space(510) || page.hasBattery ? 3 : 4) : 1
           spacing: Style.space(4)
           Repeater {
             model: page.navigation
@@ -245,12 +250,21 @@ FocusScope {
         Loader {
           id: detail
           anchors.fill: parent
-          active: page.section !== "processes" && page.section !== "settings" && !feed.failed
+          active: !page.managing && page.section !== "processes" && page.section !== "settings" && !feed.failed
           focus: active
           sourceComponent: Performance {
             dashboard: page
             history: feed.history
           }
+        }
+        Loader {
+          id: management
+          anchors.fill: parent
+          active: page.managing
+          focus: active
+          sourceComponent: page.section === "startup" ? startupPage : servicePage
+          Component { id: startupPage; Manage { startup: true; strings: page.catalog } }
+          Component { id: servicePage; Manage { startup: false; strings: page.catalog } }
         }
         Loader {
           id: options

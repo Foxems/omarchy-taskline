@@ -143,6 +143,44 @@ ShellRoot {
           win.render()
           break
         case 10:
+          manager.go("startup")
+          break
+        case 11:
+        case 13: {
+          const admin = find(manager,item => item instanceof Plugin.Manage)
+          check(admin && admin.startup === (step === 12), "management navigation")
+          if (!admin.rows.length && !admin.message) { step--; return }
+          check(!admin.message,"management helper")
+          win.render()
+          if (admin.startup) {
+            const row = admin.rows.find(r => r.actions.length)
+            if (row) {
+              admin.ask(row,row.actions[0])
+              manager.go("cpu")
+              check(manager.section === "startup","protect confirmation")
+              admin.finish(false)
+            }
+          }
+          break
+        }
+        case 12:
+          manager.go("services")
+          break
+        case 14:
+          manager.go("battery")
+          break
+        case 15:
+          if (table.sourceFeed.waiting) { step--; return }
+          table.sourceFeed.paused = true
+          table.sourceFeed.frame = Object.assign({},manager.dataNow,{
+            page:"battery",batteries:[{id:"BAT0",charge:70,health:92,status:"Discharging",watts:10,remaining:3600,
+            energy:true,full:46000000,design:50000000,cycles:125}]
+          })
+          break
+        case 16:
+          win.render()
+          break
+        case 17:
           console.log("Taskline smoke passed")
           Qt.quit()
         }
