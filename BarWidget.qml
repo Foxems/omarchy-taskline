@@ -7,8 +7,8 @@ import "." as Taskline
 BarWidget {
   id: root
   moduleName: "foxems.taskline"
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  implicitWidth: vertical ? barSize : button.implicitWidth
+  implicitHeight: vertical ? button.implicitHeight : barSize
   property bool opened: false
   property bool full: false
   property bool popoutSwitchClosing: false
