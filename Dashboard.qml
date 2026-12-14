@@ -21,7 +21,9 @@ FocusScope {
   readonly property var navigation: [
     ["processes", "󰉹"], ["cpu", "󰻠"], ["memory", "󰍛"],
     ["gpu", "󰢮"], ["disk", "󰋊"], ["network", "󰈀"]
-  ].concat(hasBattery ? [["battery","󰁹"]] : [], [["startup","󰐊"],["services","󰒓"]])
+  ].concat(hasBattery ? [["battery","󰁹"]] : [], compact ? utilities.slice(0,2) : [])
+  readonly property var utilities: [["startup","󰐊"],["services","󰒓"],["settings","󰢻"]]
+  function tint(key) { return Format.metric(key, Commons.Color.popups.background, Commons.Color.accent) }
   onHasBatteryChanged: if (section === "battery" && !hasBattery) go("processes")
   readonly property var gpu: dataNow?.gpus?.[gpuIndex] || dataNow?.gpus?.[0]
   property int gpuIndex: 0
@@ -38,7 +40,7 @@ FocusScope {
   function openSearch(text) {
     const term = text.trim().slice(0,128)
     const key = term.toLowerCase() === "ram" ? "memory" : term.toLowerCase()
-    const tab = navigation.find(tab => tab[0] === key || strings.t(tab[0]).toLowerCase() === key)
+    const tab = navigation.concat(utilities).find(tab => tab[0] === key || strings.t(tab[0]).toLowerCase() === key)
     if (key === "settings" || key === "battery" || tab) {
       go(tab ? tab[0] : key)
     } else {
@@ -61,7 +63,7 @@ FocusScope {
   }
   function value(key) {
     const d = dataNow
-    if (key === "startup" || key === "services") return ""
+    if (utilities.some(item => item[0] === key)) return ""
     if (!d) return "—"
     if (key === "battery") return Format.percent(I18n.formatNumber,d.batteries?.[0]?.charge)
     if (key === "processes") return d.rows ? strings.tn("count", d.rows.length).arg(I18n.formatNumber(d.rows.length)) : ""
@@ -85,17 +87,19 @@ FocusScope {
     readonly property bool selected: page.section === sectionKey
     readonly property bool chart: !page.compact && ["cpu","gpu","disk","network","memory"].includes(sectionKey)
     readonly property string title: strings.t(sectionKey)
-    implicitHeight: Style.space(page.compact ? 32 : ["startup","services"].includes(sectionKey) ? 42 : 57)
+    readonly property bool utility: page.utilities.some(item => item[0] === sectionKey)
+    readonly property color tone: chart || sectionKey === "battery" ? page.tint(sectionKey) : Commons.Color.accent
+    implicitHeight: page.compact ? Style.space(32) : utility ? Style.space(35) : rail.tabHeight
     implicitWidth: Style.space(page.compact ? 102 : 192)
     radius: Style.cornerRadius
     activeFocusOnTab: true
     Accessible.role: Accessible.PageTab
     Accessible.name: title
     Accessible.onPressAction: page.go(sectionKey)
-    color: selected ? Util.alpha(Commons.Color.accent, 0.14)
+    color: selected ? Util.alpha(tone, 0.14)
          : hit.containsMouse || activeFocus ? Util.alpha(Commons.Color.popups.text, 0.07) : "transparent"
     border.width: activeFocus ? 1 : 0
-    border.color: Commons.Color.accent
+    border.color: tone
     Keys.onReturnPressed: page.go(sectionKey)
     Keys.onSpacePressed: page.go(sectionKey)
     Rectangle {
@@ -104,18 +108,20 @@ FocusScope {
       anchors.bottom: parent.bottom
       width: page.compact ? parent.width : Style.space(3)
       height: page.compact ? Style.space(2) : parent.height
-      color: Commons.Color.accent
+      color: tab.tone
     }
     RowLayout {
       anchors.fill: parent
       anchors.leftMargin: Style.space(10)
       anchors.rightMargin: Style.space(9)
       spacing: Style.space(7)
-      Label {
+      OpticalGlyph {
         text: tab.glyph
         visible: !page.compact
-        font.pixelSize: Style.space(18)
-        color: tab.selected ? Commons.Color.accent : Commons.Color.popups.text
+        Layout.preferredWidth: Style.space(20)
+        Layout.preferredHeight: Style.space(20)
+        paintedSize: Style.space(15)
+        color: tab.selected || tab.chart || tab.sectionKey === "battery" ? tab.tone : Commons.Color.popups.text
       }
       ColumnLayout {
         Layout.fillWidth: true
@@ -123,7 +129,8 @@ FocusScope {
         Label {
           Layout.fillWidth: true
           text: tab.title
-          font.bold: true
+          font.bold: !tab.utility || tab.selected
+          color: tab.selected ? tab.tone : Commons.Color.popups.text
           horizontalAlignment: page.compact ? Text.AlignHCenter : Text.AlignLeft
         }
         Label {
@@ -137,13 +144,13 @@ FocusScope {
       Loader {
         active: tab.chart
         visible: active
-        Layout.preferredWidth: Style.space(52)
-        Layout.preferredHeight: Style.space(32)
+        Layout.preferredWidth: Style.space(60)
+        Layout.preferredHeight: Style.space(26)
         sourceComponent: Trace {
           compact: true
           samples: feed.history
           field: tab.sectionKey === "gpu" ? page.gpu?.id || "" : tab.sectionKey
-          ink: tab.selected ? Commons.Color.accent : Util.alpha(Commons.Color.popups.text, 0.72)
+          ink: tab.tone
         }
       }
     }
@@ -179,9 +186,9 @@ FocusScope {
         Layout.rightMargin: page.gap
       }
       Control {
-        text: page.compact ? "" : strings.t("settings")
+        visible: page.compact
         tooltipText: strings.t("settings")
-        iconText: "⚙"
+        iconText: "󰢻"
         selected: page.section === "settings"
         onClicked: page.go(selected ? page.previous : "settings")
       }
@@ -189,7 +196,6 @@ FocusScope {
         visible: page.section !== "settings" && !page.managing
         text: strings.t(feed.paused ? "resume" : "pause")
         iconText: feed.paused ? "󰐊" : "󰏤"
-        bordered: true
         selected: feed.paused
         enabled: !feed.failed
         onClicked: feed.paused = !feed.paused
@@ -216,33 +222,65 @@ FocusScope {
       columns: page.compact ? 1 : 2
       columnSpacing: page.gap
       rowSpacing: page.gap
-      Flickable {
+      Item {
         id: rail
+        readonly property int tabHeight: Math.max(Style.space(44), Math.min(Style.space(55),
+          Math.floor((height - footer.height - page.gap - tabs.spacing * (page.navigation.length - 1)) / page.navigation.length)))
         Layout.fillHeight: !page.compact
         Layout.fillWidth: page.compact
         Layout.preferredWidth: page.compact ? 1 : Style.space(192)
         Layout.preferredHeight: page.compact ? tabs.height : 1
-        contentWidth: tabs.width
-        contentHeight: tabs.height
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
         enabled: !page.confirming
-        Grid {
-          id: tabs
-          columns: page.compact ? (rail.width < Style.space(510) || page.hasBattery ? 3 : 4) : 1
+        Flickable {
+          anchors.fill: parent
+          anchors.bottomMargin: page.compact ? 0 : footer.height + page.gap
+          contentWidth: tabs.width
+          contentHeight: tabs.height
+          clip: true
+          boundsBehavior: Flickable.StopAtBounds
+          Grid {
+            id: tabs
+            columns: page.compact ? (rail.width < Style.space(510) || page.hasBattery ? 3 : 4) : 1
+            spacing: Style.space(4)
+            Repeater {
+              model: page.navigation
+              Tab {
+                required property var modelData
+                sectionKey: modelData[0]
+                glyph: modelData[1]
+                width: Math.floor((rail.width - (tabs.columns - 1) * tabs.spacing) / tabs.columns)
+              }
+            }
+          }
+        }
+        Column {
+          id: footer
+          objectName: "sidebarFooter"
+          visible: !page.compact
+          width: rail.width
+          anchors.bottom: parent.bottom
           spacing: Style.space(4)
+          PanelSeparator { width: parent.width }
           Repeater {
-            model: page.navigation
+            model: page.compact ? [] : page.utilities
             Tab {
               required property var modelData
               sectionKey: modelData[0]
               glyph: modelData[1]
-              width: Math.floor((rail.width - (tabs.columns - 1) * tabs.spacing) / tabs.columns)
+              width: rail.width
             }
           }
         }
       }
       Item {
+        Layout.leftMargin: Style.space(6)
+        Layout.rightMargin: Style.space(6)
+        Rectangle {
+          anchors.fill: parent
+          anchors.margins: -Style.space(6)
+          color: Qt.alpha(Commons.Color.popups.text,0.035)
+          radius: Style.cornerRadius
+        }
         Layout.fillWidth: true
         Layout.fillHeight: true
         Loader {

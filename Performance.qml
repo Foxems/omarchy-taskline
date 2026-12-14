@@ -26,7 +26,7 @@ Flickable {
   }
   readonly property bool ready: frame?.page === section
   readonly property int gap: Style.space(14)
-  readonly property int seconds: history.length > 1 ? Math.round(history[history.length - 1].time - history[0].time) : 0
+  readonly property int seconds: chart.ready ? Math.max(1, Math.round(chart.span)) : 0
   readonly property string modelName: section === "cpu" ? frame?.model || ""
     : section === "gpu" ? gpu?.name || "" : ""
   readonly property bool small: width < Style.space(600)
@@ -120,7 +120,7 @@ Flickable {
       Rectangle {
         width: parent.width * Math.max(0, Math.min(1, meter.percent))
         height: parent.height
-        color: Commons.Color.accent
+        color: view.dashboard.tint(view.section)
       }
     }
   }
@@ -154,7 +154,7 @@ Flickable {
       }
       Label {
         text: view.dashboard.value(view.section)
-        color: Commons.Color.accent
+        color: view.dashboard.tint(view.section)
         font.bold: true
         font.pixelSize: Style.space(21)
       }
@@ -174,19 +174,20 @@ Flickable {
         implicitHeight: Style.space(view.section === "cpu" || view.section === "disk" ? 128 : 172)
         Trace {
           id: chart
+          ink: view.dashboard.tint(view.section)
           anchors.fill: parent
           samples: view.history
           field: view.section === "gpu" ? view.gpu?.id || "" : view.section
         }
         Caption {
           anchors.centerIn: parent
-          visible: view.history.filter(p => p[chart.field] != null).length < 2
+          visible: !chart.ready
           text: view.strings.t("collecting")
         }
       }
       RowLayout {
         Layout.fillWidth: true
-        Caption { text: view.strings.t("history").arg(view.num(view.seconds)); Layout.fillWidth: true }
+        Caption { text: chart.ready ? view.strings.t("history").arg(view.num(view.seconds)) : ""; Layout.fillWidth: true }
         Repeater {
           model: [30,60,300,900]
           Control {
@@ -216,8 +217,8 @@ Flickable {
             const label = view.strings.t("ago").arg(view.num(chart.endTime-p.time))
             return label + "   " + (chart.split ? view.rate(p[chart.field+"In"]) + "   /   " + view.rate(p[chart.field+"Out"]) : view.pct(p[chart.field]))
           }
-          const values = view.history.map(p => p[chart.field]).filter(v => v != null)
-          if (!values.length) return ""
+          if (!chart.ready) return ""
+          const values = chart.points.map(p => p[chart.field])
           const fmt = v => chart.split ? view.rate(v) : view.pct(v)
           return (chart.split ? "Σ  " : "") + view.strings.t("stats").arg(fmt(Math.min(...values)))
               .arg(fmt(values.reduce((a,b)=>a+b,0)/values.length)).arg(fmt(Math.max(...values)))
@@ -328,7 +329,7 @@ Flickable {
                   Rectangle {
                     height: parent.height
                     width: parent.width * (thread.cpu?.cpu || 0) / 100
-                    color: Commons.Color.accent
+                    color: view.dashboard.tint("cpu")
                   }
                 }
               }

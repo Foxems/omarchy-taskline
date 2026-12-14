@@ -90,6 +90,7 @@
   "gone": "Proces byl ukončen nebo se změnil.",
   "denied": "Tento proces nelze ukončit.",
   "settings": "Nastavení",
+  "appearance": "Vzhled",
   "icons": "Ikony aplikací",
   "refresh": "Obnovit každých",
   "columns": "Sloupce procesů",

@@ -1,3 +1,12 @@
+// Daybook's category colors, with stronger contrast on light popup surfaces.
+function metric(key, background, accent) {
+  const light = background.r * .299 + background.g * .587 + background.b * .114 > .55
+  const colors = light
+    ? {cpu:"#255dac", memory:"#24704d", gpu:"#7644ad", disk:"#a34512", network:"#00717a", battery:"#79600f"}
+    : {cpu:"#75aaff", memory:"#69c893", gpu:"#bd9bf3", disk:"#f2995b", network:"#60c5d2", battery:"#e5bc5e"}
+  return colors[key] || accent
+}
+
 function percent(n, value) {
   if (value == null) return "—"
   if (value > 0 && value < 0.01) return "<" + n(0.01, 2) + "%"

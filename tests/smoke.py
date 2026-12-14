@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import shutil
@@ -6,6 +7,9 @@ import tempfile
 
 
 repo = Path(__file__).resolve().parents[1]
+version = json.loads((repo / "manifest.json").read_text())["version"]
+if f'Taskline {version}"' not in (repo / "Options.qml").read_text():
+    raise SystemExit("Settings version must match manifest.json")
 shell = Path(os.environ.get("OMARCHY_PATH", "/usr/share/omarchy")) / "shell"
 with tempfile.TemporaryDirectory() as directory:
     work = Path(directory)

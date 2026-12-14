@@ -10,6 +10,12 @@ ShellRoot {
   id: host
   Translations { id: catalog; directory: Qt.resolvedUrl("plugin/i18n") }
   TestEvent { id: events }
+  Plugin.Trace {
+    id: startupTrace
+    field: "cpu"
+    compact: true
+    samples: [{time: 0, cpu: null}, {time: 0.45, cpu: 12}]
+  }
   FloatingWindow {
     visible: true
     implicitWidth: 1416
@@ -32,10 +38,10 @@ ShellRoot {
         height: Number(Quickshell.env("TEST_HEIGHT")) || implicitHeight
       }
     }
-    function render() {
+    function render(name = manager.section) {
       const path = Quickshell.env("TEST_SHOT")
       if (path) {
-        const output = path + "-" + manager.section + ".png"
+        const output = path + "-" + name + ".png"
         canvas.grabToImage(result => result.saveToFile(output))
       }
     }
@@ -58,8 +64,16 @@ ShellRoot {
     repeat: true
     property int step: 0
     property bool captured: false
+    property bool firstFrame: true
     onTriggered: {
       try {
+        if (firstFrame && manager.dataNow) {
+          firstFrame = false
+          win.render("opening")
+          check(!startupTrace.ready, "one usable rate must not draw a graph")
+          startupTrace.samples = startupTrace.samples.concat({time:0.9,cpu:20})
+          check(startupTrace.ready && Math.abs(startupTrace.span - 0.45) < 0.001, "first full-width interval")
+        }
         if (step === 0 && (manager.dataNow?.cpu == null || quick.dataNow?.cpu == null)) return
         const table = find(manager, item => item instanceof Plugin.Processes)
         if (step >= 2 && step <= 6) {
@@ -87,6 +101,8 @@ ShellRoot {
         }
         switch (step++) {
         case 0:
+          const footer = find(manager,item => item.objectName === "sidebarFooter")
+          check(manager.compact || Math.abs(footer.y + footer.height - footer.parent.height) < 1, "anchored sidebar actions")
           const appRows = [
             {pid:1,uid:1,start:1,cpu:2,rss:30,threads:1,allowed:true},
             {pid:2,parent:1,uid:1,start:2,cpu:4,rss:10,threads:2},
@@ -115,7 +131,7 @@ ShellRoot {
           events.keyClick(Qt.Key_Escape, 0, 0)
           check(!table.query, "clear search")
           table.prefs.apps = true
-          win.render()
+          win.render("apps")
           check(table.rows.every(r => table.windows.has(r.pid)), "window owners only")
           if (Quickshell.env("TEST_LIVE_APPS") === "1")
             check(table.rows.length > 0 && table.rows.length < manager.dataNow.rows.length, "live Hyprland windows")

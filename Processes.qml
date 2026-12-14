@@ -182,8 +182,8 @@ FocusScope {
       anchors.verticalCenter: parent.verticalCenter
       height: parent.height - 2
       width: cell.header ? parent.width : Math.round(parent.width * Math.min(1, cell.fraction))
-      color: Util.alpha(Commons.Color.accent, 0.16)
-      visible: cell.header ? hit.containsMouse || cell.activeFocus : width > 0
+      color: Qt.alpha(Format.metric(cell.field === "rss" ? "memory" : cell.field, Commons.Color.popups.background, Commons.Color.accent),0.16)
+      visible: cell.header ? hit.containsMouse || cell.activeFocus : width >= Style.space(5)
     }
     MouseArea {
       id: hit
@@ -207,14 +207,24 @@ FocusScope {
       field: "name"
       title: table.strings.t(table.appsOnly ? "apps" : "name")
       readonly property var row: columns.task
-      leftPadding: table.gap + (row?.child ? Style.space(22) : 0) + (picture.visible ? Style.space(24) : 0)
+      leftPadding: table.gap + (row?.child ? Style.space(22) : 0) + (!header && table.prefs.icons ? Style.space(24) : 0)
       value: row?.group ? (table.expanded.includes(row.group) ? "▾ " : "▸ ") + row.name + " (" + row.members.length + ")" : row?.name || "—"
       font.bold: header || !!row?.group
+      OpticalGlyph {
+        visible: !identity.header && table.prefs.icons && !picture.visible
+        x: picture.x
+        anchors.verticalCenter: parent.verticalCenter
+        width: picture.width
+        height: width
+        paintedSize: Style.space(13)
+        text: identity.row?.child ? "󰁔" : "󰆍"
+        color: Qt.alpha(Commons.Color.popups.text,0.43)
+      }
       Image {
         id: picture
         readonly property string appIcon: identity.row?.icon || ""
         readonly property string taskName: identity.row?.name || ""
-        visible: !!source.toString()
+        visible: status === Image.Ready
         x: table.gap + (identity.row?.child ? Style.space(22) : 0)
         anchors.verticalCenter: parent.verticalCenter
         width: Style.space(18); height: width
@@ -278,7 +288,6 @@ FocusScope {
         text: table.strings.t("apps")
         tooltipText: table.strings.t("appsHint")
         selected: table.appsOnly
-        bordered: true
         onClicked: {
           table.prefs.apps = !table.appsOnly
           list.positionViewAtBeginning()
@@ -290,13 +299,11 @@ FocusScope {
         tooltipText: table.strings.t("here")
         visible: !!table.current
         selected: table.here
-        bordered: true
         onClicked: table.here = !table.here
       }
       Control {
         text: table.strings.t("mine")
         selected: table.mine
-        bordered: true
         onClicked: {
           table.prefs.mine = !table.mine
           list.positionViewAtBeginning()
@@ -309,53 +316,59 @@ FocusScope {
       color: Util.alpha(Commons.Color.popups.text, 0.06)
       Columns { header: true }
     }
-    ListView {
-      id: list
+    Item {
       Layout.fillWidth: true
       Layout.fillHeight: true
       Layout.minimumHeight: 0
-      clip: true
-      boundsBehavior: Flickable.StopAtBounds
-      model: table.rows.length
-      currentIndex: -1
-      reuseItems: true
-      Controls.ScrollBar.vertical: Controls.ScrollBar { width: table.gap }
-      delegate: Rectangle {
-        id: line
-        required property int index
-        readonly property var task: table.rows[index]
-        height: table.lineHeight
-        width: list.width
-        color: table.pickedIndex === index ? Util.alpha(Commons.Color.accent, 0.21)
-             : mouse.containsMouse ? Util.alpha(Commons.Color.popups.text, 0.08) : "transparent"
-        Columns { task: line.task }
-        MouseArea {
-          id: mouse
-          anchors.fill: parent
-          hoverEnabled: true
-          cursorShape: Qt.PointingHandCursor
-          property var pressedTask: null
-          acceptedButtons: Qt.LeftButton | Qt.RightButton
-          onPressed: pressedTask = line.task
-          onClicked: event => {
-            if (!table.same(pressedTask, line.task)) return
-            table.picked = line.task
-            search.forceActiveFocus()
-            if (event.button === Qt.RightButton) {
-              menu.point = mapToItem(table,event.x,event.y)
-              menu.visible = true
-              menu.forceActiveFocus()
-            } else if (line.task.group) table.toggle(line.task)
-          }
-          onDoubleClicked: event => {
-            if (event.button === Qt.LeftButton && table.same(pressedTask,line.task)) table.activate(line.task?.windows?.[0])
+      ListView {
+        id: list
+        width: parent.width
+        height: Math.floor(parent.height / table.lineHeight) * table.lineHeight
+        anchors.verticalCenter: parent.verticalCenter
+        snapMode: ListView.SnapToItem
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        model: table.rows.length
+        currentIndex: -1
+        reuseItems: true
+        Controls.ScrollBar.vertical: Controls.ScrollBar { width: table.gap }
+        delegate: Rectangle {
+          id: line
+          required property int index
+          readonly property var task: table.rows[index]
+          height: table.lineHeight
+          width: list.width
+          color: table.pickedIndex === index ? Util.alpha(Commons.Color.accent, 0.21)
+               : mouse.containsMouse ? Util.alpha(Commons.Color.popups.text, 0.08) : "transparent"
+          Columns { task: line.task }
+          MouseArea {
+            id: mouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            property var pressedTask: null
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onPressed: pressedTask = line.task
+            onClicked: event => {
+              if (!table.same(pressedTask, line.task)) return
+              table.picked = line.task
+              search.forceActiveFocus()
+              if (event.button === Qt.RightButton) {
+                menu.point = mapToItem(table,event.x,event.y)
+                menu.visible = true
+                menu.forceActiveFocus()
+              } else if (line.task.group) table.toggle(line.task)
+            }
+            onDoubleClicked: event => {
+              if (event.button === Qt.LeftButton && table.same(pressedTask,line.task)) table.activate(line.task?.windows?.[0])
+            }
           }
         }
-      }
-      Label {
-        anchors.centerIn: parent
-        visible: !list.count
-        text: table.strings.t(table.sourceFeed.frame ? "empty" : "reading")
+        Label {
+          anchors.centerIn: parent
+          visible: !list.count
+          text: table.strings.t(table.sourceFeed.frame ? "empty" : "reading")
+        }
       }
     }
     PanelSeparator { Layout.fillWidth: true }
@@ -395,7 +408,7 @@ FocusScope {
         onClicked: table.ask("force")
       }
       Control {
-        visible: !table.selected || table.selected.allowed
+        visible: !!table.selected?.allowed
         enabled: !!table.selected?.allowed
         text: table.strings.t("end")
         bordered: true

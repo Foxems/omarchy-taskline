@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "foxems.taskline",
   "name": "Taskline",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "author": "Foxems",
   "license": "MIT",
   "description": "Find apps across workspaces, manage startup and user services, and inspect system performance from the bar or Switchboard.",

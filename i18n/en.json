@@ -90,6 +90,7 @@
   "gone": "The process exited or changed.",
   "denied": "Can't stop this process.",
   "settings": "Settings",
+  "appearance": "Appearance",
   "icons": "Show app icons",
   "refresh": "Refresh every",
   "columns": "Process columns",
