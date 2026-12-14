@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/hero.webp" width="100%" alt="Taskline — Omarchy Plugins No. 03 by Foxems">
+  <img src="assets/hero.webp" width="100%" alt="Taskline 0.3 — Apps, startup, services and performance · Omarchy Plugins No. 03 by Foxems">
 </p>
 
 <p align="center">
@@ -12,8 +12,8 @@
 </p>
 
 <p align="center">
-  <a href="preview.webp"><img src="preview.webp" width="100%" alt="Processes sorted by CPU, with memory and disk I/O columns"></a><br>
-  <sub>Processes · All previews use sample data</sub>
+  <a href="preview.webp"><img src="preview.webp" width="100%" alt="Grouped apps with Brave expanded, showing CPU, memory, workspace, disk I/O and GPU usage"></a><br>
+  <sub>Apps by workspace and resource use · All previews use sample data</sub>
 </p>
 
 ## Install
@@ -40,13 +40,18 @@ Run `omarchy plugin disable foxems.taskline` to take Taskline off the bar withou
 
 Type a name, PID, window title or user. **Apps** groups windows and their workers; click a group to expand it. **This workspace** filters to windows on your current Hyprland workspace. **Mine only** hides other users' processes. Right-click a row to switch to a window, copy a process ID or see available actions. Click a column heading to sort, or **Pause** to keep rows still. Use the arrow keys to select a row, `Ctrl+F` to search and `Esc` to go back.
 
-Open **Settings** or right-click a column heading. Toggle icons, change refresh speed or click a column to add or remove it. Use the arrows to move columns and `+` / `−` to resize them. The first columns that fit are shown. **Reset settings** restores the defaults. Preferences live in `$XDG_CONFIG_HOME/foxems.taskline.ini` (normally `~/.config/foxems.taskline.ini`) and remain after uninstall.
+Open [**Settings**](assets/settings.webp) or right-click a column heading. Toggle icons, change refresh speed or click a column to add or remove it. Use the arrows to move columns and `+` / `−` to resize them. The first columns that fit are shown. **Reset settings** restores the defaults. Preferences live in `$XDG_CONFIG_HOME/foxems.taskline.ini` (normally `~/.config/foxems.taskline.ini`) and remain after uninstall.
 
 Select a process to see its parent PID, thread count and age. **End task** sends `SIGTERM`. If the process won't exit, **Force quit** sends `SIGKILL` and can lose unsaved work. Both ask first and target one process, not its children. Taskline rechecks the process identity and signals it through a Linux PID file descriptor. Other users' processes and core session processes such as Hyprland are read-only.
 
 <p align="center"><img src="assets/divider.svg" width="100%" alt=""></p>
 
 ## Startup and services
+
+<p align="center">
+  <a href="assets/startup.webp"><img src="assets/startup.webp" width="49%" alt="Startup apps with Enable and Disable controls"></a>
+  <a href="assets/services.webp"><img src="assets/services.webp" width="49%" alt="User services with status, restart and stop controls"></a>
+</p>
 
 **Startup** changes the next sign-in, not the current session. Choose **Apps only** to hide user services. Review the name and source before confirming.
 
@@ -64,7 +69,9 @@ Select a page or use `Ctrl+1` through `Ctrl+6`. `Ctrl+1` returns to Processes. C
   <a href="assets/cpu.webp"><img src="assets/cpu.webp" width="49%" alt="CPU cores and SMT threads inside Switchboard"></a>
   <a href="assets/gpu.webp"><img src="assets/gpu.webp" width="49%" alt="GPU activity, temperature, clock, power, fan speed and VRAM"></a><br>
   <a href="assets/disk.webp"><img src="assets/disk.webp" width="49%" alt="Drive throughput, activity, IOPS and average latency"></a>
-  <a href="assets/memory.webp"><img src="assets/memory.webp" width="49%" alt="Memory and swap usage"></a>
+  <a href="assets/memory.webp"><img src="assets/memory.webp" width="49%" alt="Memory and swap usage"></a><br>
+  <a href="assets/network.webp"><img src="assets/network.webp" width="49%" alt="Separate download and upload traces with adapter totals"></a>
+  <a href="assets/battery.webp"><img src="assets/battery.webp" width="49%" alt="Battery health, charge cycles, power draw and estimated time remaining"></a>
 </p>
 
 | Page | What to look for |
