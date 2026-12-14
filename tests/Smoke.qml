@@ -4,6 +4,7 @@ import Quickshell
 import qs.Commons
 import qs.Commons as Commons
 import "plugin" as Plugin
+import "plugin/Applications.js" as Apps
 
 ShellRoot {
   id: host
@@ -86,6 +87,13 @@ ShellRoot {
         }
         switch (step++) {
         case 0:
+          const appRows = [
+            {pid:1,uid:1,start:1,cpu:2,rss:30,threads:1,allowed:true},
+            {pid:2,parent:1,uid:1,start:2,cpu:4,rss:10,threads:2},
+            {pid:3,parent:1,uid:2,start:3,cpu:5,rss:20,threads:3}
+          ]
+          const grouped = Apps.group(appRows,new Map([[1,[{id:"demo",workspace:"2"}]]]),["1:demo"],()=>true,()=>0)
+          check(grouped.length === 3 && grouped[0].cpu === 6 && grouped[0].rss === 40 && !grouped[0].allowed, "app totals and ownership")
           check(!quick.dataNow.rows && table.rows.length > 0, "quick and full modes")
           manager.forceActiveFocus()
           win.render()
@@ -106,11 +114,12 @@ ShellRoot {
           check(table.query === "q", "focus and search")
           events.keyClick(Qt.Key_Escape, 0, 0)
           check(!table.query, "clear search")
-          table.appsOnly = true
+          table.prefs.apps = true
+          win.render()
           check(table.rows.every(r => table.windows.has(r.pid)), "window owners only")
           if (Quickshell.env("TEST_LIVE_APPS") === "1")
             check(table.rows.length > 0 && table.rows.length < manager.dataNow.rows.length, "live Hyprland windows")
-          table.appsOnly = false
+          table.prefs.apps = false
           table.sourceFeed.frame = {ram: 1024, rows: [
             {name:"<b>test</b>", pid:22, start:17, user:"a", state:"R", cpu:25, rss:20, allowed:true, threads:1, age:2, parent:1}
           ]}
@@ -125,6 +134,15 @@ ShellRoot {
           table.ask("end")
           table.sourceFeed.frame = {ram: 1024, rows: [Object.assign({}, table.selected, {start: 18})]}
           check(!table.selected && !table.pending, "reused PID cancels confirmation")
+          manager.go("settings")
+          break
+        case 9:
+          check(find(manager,item => item instanceof Plugin.Options), "settings")
+          manager.preferences.change("threads",0)
+          check(manager.preferences.columns[0] === "threads", "show column")
+          win.render()
+          break
+        case 10:
           console.log("Taskline smoke passed")
           Qt.quit()
         }

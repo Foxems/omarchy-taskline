@@ -5,6 +5,7 @@ import Quickshell.Io
 Item {
   id: feed
   required property bool full
+  property var preferences: null
   property string page: full ? "processes" : "quick"
   property var history: []
   property var frame: null
@@ -82,7 +83,8 @@ Item {
             clearMessage.restart()
           }
           if (!feed.paused) {
-            refresh.interval = next.cpu === null || (next.rows?.length && next.rows[0].cpu === null) ? 450 : 2000
+            refresh.interval = next.cpu === null || (next.rows?.length && next.rows[0].cpu === null) ? 450
+              : 1000 * ([1,2,5].includes(feed.preferences?.interval) ? feed.preferences.interval : 2)
             refresh.restart()
           }
         } catch (error) {

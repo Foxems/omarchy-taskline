@@ -26,12 +26,17 @@ FocusScope {
   focus: true
 
   Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
-  Feed { id: feed; full: true }
+  Preferences { id: prefs }
+  readonly property alias preferences: prefs
+  property string previous: "processes"
+  Feed { id: feed; full: true; preferences: prefs }
 
   function go(key) {
     if (list.item?.pending || feed.failed) return
+    if (key === "settings" && section !== key) previous = section
     feed.page = key
     if (key === "processes") list.item?.focusSearch()
+    else if (key === "settings") options.item?.forceActiveFocus()
     else detail.item?.forceActiveFocus()
   }
   function back() {
@@ -48,7 +53,7 @@ FocusScope {
     const pair = key === "disk" ? d.disk : d.net
     return Format.rate(I18n.formatNumber, pair?.[0] == null ? null : pair[0] + pair[1])
   }
-  Keys.onEscapePressed: back()
+  Keys.onEscapePressed: section === "settings" ? go(previous) : back()
   Keys.onPressed: event => {
     if (event.modifiers !== Qt.ControlModifier || event.key < Qt.Key_1 || event.key > Qt.Key_6) return
     go(navigation[event.key - Qt.Key_1][0])
@@ -156,6 +161,14 @@ FocusScope {
         Layout.rightMargin: page.gap
       }
       Control {
+        text: page.compact ? "" : strings.t("settings")
+        tooltipText: strings.t("settings")
+        iconText: "⚙"
+        selected: page.section === "settings"
+        onClicked: page.go(selected ? page.previous : "settings")
+      }
+      Control {
+        visible: page.section !== "settings"
         text: strings.t(feed.paused ? "resume" : "pause")
         iconText: feed.paused ? "󰐊" : "󰏤"
         bordered: true
@@ -222,6 +235,7 @@ FocusScope {
           focus: visible
           sourceComponent: Processes {
             sourceFeed: feed
+            onConfigure: page.go("settings")
             strings: page.catalog
             onDismiss: page.back()
           }
@@ -229,11 +243,22 @@ FocusScope {
         Loader {
           id: detail
           anchors.fill: parent
-          active: page.section !== "processes" && !feed.failed
+          active: page.section !== "processes" && page.section !== "settings" && !feed.failed
           focus: active
           sourceComponent: Performance {
             dashboard: page
             history: feed.history
+          }
+        }
+        Loader {
+          id: options
+          anchors.fill: parent
+          active: page.section === "settings"
+          focus: active
+          sourceComponent: Options {
+            prefs: page.preferences
+            strings: page.catalog
+            onDone: page.go(page.previous)
           }
         }
       }
