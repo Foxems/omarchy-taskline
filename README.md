@@ -28,7 +28,11 @@ omarchy plugin install https://github.com/Foxems/omarchy-taskline.git --enable
 
 Already installed? Run `omarchy plugin update foxems.taskline` and, if you use it, `omarchy plugin update foxems.switchboard`. If Tasks still opens at the bar, run `omarchy restart shell` once to reload both plugins.
 
-To open the full view from a keybinding, use `omarchy-shell shell summon foxems.taskline '{}'`. Taskline doesn't change existing shortcuts. To take it off the bar, run `omarchy plugin disable foxems.taskline`.
+To open the full view from a keybinding, use `omarchy-shell shell summon foxems.taskline '{}'`. Taskline doesn't change existing shortcuts.
+
+## Removal
+
+Run `omarchy plugin disable foxems.taskline` to take Taskline off the bar without uninstalling it. To uninstall it, run `omarchy plugin remove foxems.taskline` and confirm. Switchboard works without Taskline.
 
 ## Find a task
 
