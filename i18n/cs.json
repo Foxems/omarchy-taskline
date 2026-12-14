@@ -114,6 +114,7 @@
   "tcpHint": "Pouze aktivní TCP. Pomlčka znamená chybějící údaj.",
   "noTcp": "Rychlosti TCP nejsou dostupné. Zkontrolujte instalaci iproute2.",
   "battery": "Baterie",
+  "noBattery": "Nebyla nalezena baterie notebooku.",
   "health": "Kondice baterie",
   "cycles": "Počet cyklů",
   "fullCapacity": "Plná kapacita",

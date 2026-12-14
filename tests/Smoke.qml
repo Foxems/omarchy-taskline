@@ -143,7 +143,9 @@ ShellRoot {
           win.render()
           break
         case 10:
-          manager.go("startup")
+          manager.openSearch("Firefox")
+          check(table.query === "firefox", "Switchboard process search")
+          manager.openSearch("startup")
           break
         case 11:
         case 13: {

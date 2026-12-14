@@ -114,6 +114,7 @@
   "tcpHint": "Live TCP only. A dash means no reading, not zero.",
   "noTcp": "TCP rates unavailable. Check that iproute2 is installed.",
   "battery": "Battery",
+  "noBattery": "No laptop battery detected.",
   "health": "Battery health",
   "cycles": "Charge cycles",
   "fullCapacity": "Full capacity",

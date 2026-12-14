@@ -249,6 +249,10 @@ Flickable {
   Component {
     id: batteries
     ColumnLayout {
+      Caption {
+        visible: !view.frame?.batteries?.length
+        text: view.strings.t("noBattery")
+      }
       Repeater {
         model: view.frame?.batteries?.length || 0
         ColumnLayout {

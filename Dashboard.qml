@@ -35,6 +35,17 @@ FocusScope {
   property string previous: "processes"
   Feed { id: feed; full: true; preferences: prefs; columns: list.item?.fields || [] }
 
+  function openSearch(text) {
+    const term = text.trim().slice(0,128)
+    const key = term.toLowerCase() === "ram" ? "memory" : term.toLowerCase()
+    const tab = navigation.find(tab => tab[0] === key || strings.t(tab[0]).toLowerCase() === key)
+    if (key === "settings" || key === "battery" || tab) {
+      go(tab ? tab[0] : key)
+    } else {
+      go("processes")
+      list.item?.filterBy(term)
+    }
+  }
   function go(key) {
     if (confirming || feed.failed) return
     if (key === "settings" && section !== key) previous = section
