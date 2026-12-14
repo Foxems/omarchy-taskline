@@ -171,7 +171,8 @@ Flickable {
       spacing: Style.space(6)
       Item {
         Layout.fillWidth: true
-        implicitHeight: Style.space(view.section === "cpu" || view.section === "disk" ? 128 : 172)
+        implicitHeight: Math.min(Style.space(view.section === "cpu" || view.section === "disk" ? 128 : 172),
+                                 Math.max(Style.space(80), view.height * 0.32))
         Trace {
           id: chart
           ink: view.dashboard.tint(view.section)
@@ -205,7 +206,7 @@ Flickable {
         Caption { color: chart.ink; opacity: 1; text: "━ " + view.strings.t(view.section === "network" ? "receive" : "read") }
         Caption { text: "━ " + view.strings.t(view.section === "network" ? "send" : "write") }
         Item { Layout.fillWidth: true }
-        Caption { text: "0 – " + view.rate(chart.ceiling) }
+        Caption { text: chart.ready ? "0 – " + view.rate(chart.ceiling) : "" }
       }
       Caption {
         Layout.fillWidth: true
@@ -215,12 +216,15 @@ Flickable {
           const p = chart.hovered
           if (p) {
             const label = view.strings.t("ago").arg(view.num(chart.endTime-p.time))
-            return label + "   " + (chart.split ? view.rate(p[chart.field+"In"]) + "   /   " + view.rate(p[chart.field+"Out"]) : view.pct(p[chart.field]))
+            if (!chart.split) return label + "   " + view.pct(p[chart.field])
+            return view.strings.t("directionStats").arg(label)
+              .arg(view.strings.t(view.section === "network" ? "receive" : "read")).arg(view.rate(p[chart.field+"In"]))
+              .arg(view.strings.t(view.section === "network" ? "send" : "write")).arg(view.rate(p[chart.field+"Out"]))
           }
           if (!chart.ready) return ""
           const values = chart.points.map(p => p[chart.field])
           const fmt = v => chart.split ? view.rate(v) : view.pct(v)
-          return (chart.split ? "Σ  " : "") + view.strings.t("stats").arg(fmt(Math.min(...values)))
+          return view.strings.t(chart.split ? "combinedStats" : "stats").arg(fmt(Math.min(...values)))
               .arg(fmt(values.reduce((a,b)=>a+b,0)/values.length)).arg(fmt(Math.max(...values)))
         }
       }

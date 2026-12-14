@@ -14,15 +14,16 @@ FocusScope {
   readonly property var dataNow: feed.frame
   readonly property bool paused: feed.paused
   readonly property string section: feed.page
-  readonly property bool compact: width < Style.space(790)
-  readonly property int gap: Style.space(14)
+  readonly property bool compact: width < Style.space(790) || height < Style.space(465)
+  readonly property bool dense: height < Style.space(540)
+  readonly property int gap: Style.space(dense ? 10 : 14)
   readonly property bool hasBattery: !!dataNow?.batteries?.length
   readonly property bool managing: section === "startup" || section === "services"
   readonly property bool confirming: !!list.item?.pending || !!management.item?.pending || !!options.item?.changing
   readonly property var navigation: [
     ["processes", "󰉹"], ["cpu", "󰻠"], ["memory", "󰍛"],
     ["gpu", "󰢮"], ["disk", "󰋊"], ["network", "󰈀"]
-  ].concat(hasBattery ? [["battery","󰁹"]] : [], compact ? utilities.slice(0,2) : [])
+  ].concat(hasBattery ? [["battery","󰁹"]] : [], compact ? utilities.slice(0,hasBattery ? 3 : 2) : [])
   readonly property var utilities: [["startup","󰐊"],["services","󰒓"],["settings","󰢻"]]
   function tint(key) { return Format.metric(key, Commons.Color.popups.background, Commons.Color.accent) }
   onHasBatteryChanged: if (section === "battery" && !hasBattery) go("processes")
@@ -89,8 +90,10 @@ FocusScope {
     readonly property bool chart: !page.compact && ["cpu","gpu","disk","network","memory"].includes(sectionKey)
     readonly property string title: strings.t(sectionKey)
     readonly property bool utility: page.utilities.some(item => item[0] === sectionKey)
-    readonly property color tone: chart || sectionKey === "battery" ? page.tint(sectionKey) : Commons.Color.accent
-    implicitHeight: page.compact ? Style.space(32) : utility ? Style.space(35) : rail.tabHeight
+    readonly property color tone: page.tint(sectionKey)
+    readonly property bool iconOnly: page.compact && width < Style.space(78)
+    objectName: "tab-" + sectionKey
+    implicitHeight: page.compact ? Style.space(28) : utility ? Style.space(page.dense ? 31 : 35) : rail.tabHeight
     implicitWidth: Style.space(page.compact ? 102 : 192)
     radius: Style.cornerRadius
     activeFocusOnTab: true
@@ -113,23 +116,26 @@ FocusScope {
     }
     RowLayout {
       anchors.fill: parent
-      anchors.leftMargin: Style.space(10)
-      anchors.rightMargin: Style.space(9)
+      anchors.leftMargin: Style.space(page.compact ? 2 : 10)
+      anchors.rightMargin: Style.space(page.compact ? 2 : 9)
       spacing: Style.space(7)
       OpticalGlyph {
         text: tab.glyph
-        visible: !page.compact
+        visible: !page.compact || tab.iconOnly
+        Layout.alignment: Qt.AlignCenter
         Layout.preferredWidth: Style.space(20)
         Layout.preferredHeight: Style.space(20)
         paintedSize: Style.space(15)
         color: tab.selected || tab.chart || tab.sectionKey === "battery" ? tab.tone : Commons.Color.popups.text
       }
       ColumnLayout {
+        visible: !tab.iconOnly
         Layout.fillWidth: true
-        spacing: Style.space(4)
+        spacing: Style.space(page.dense ? 1 : 4)
         Label {
           Layout.fillWidth: true
           text: tab.title
+          font.pixelSize: page.compact && tab.width < Style.space(110) ? Style.font.bodySmall : Style.font.body
           font.bold: !tab.utility || tab.selected
           color: tab.selected ? tab.tone : Commons.Color.popups.text
           horizontalAlignment: page.compact ? Text.AlignHCenter : Text.AlignLeft
@@ -161,6 +167,7 @@ FocusScope {
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
       onClicked: page.go(tab.sectionKey)
+      PanelToolTip { visible: tab.iconOnly && hit.containsMouse; text: tab.title }
     }
   }
 
@@ -187,7 +194,7 @@ FocusScope {
         Layout.rightMargin: page.gap
       }
       Control {
-        visible: page.compact
+        visible: page.compact && !page.hasBattery
         tooltipText: strings.t("settings")
         iconText: "󰢻"
         selected: page.section === "settings"
@@ -195,7 +202,8 @@ FocusScope {
       }
       Control {
         visible: page.section !== "settings" && !page.managing
-        text: strings.t(feed.paused ? "resume" : "pause")
+        text: page.width < Style.space(415) ? "" : strings.t(feed.paused ? "resume" : "pause")
+        tooltipText: text ? "" : strings.t(feed.paused ? "resume" : "pause")
         iconText: feed.paused ? "󰐊" : "󰏤"
         selected: feed.paused
         enabled: !feed.failed && !!feed.frame
@@ -225,7 +233,7 @@ FocusScope {
       rowSpacing: page.gap
       Item {
         id: rail
-        readonly property int tabHeight: Math.max(Style.space(44), Math.min(Style.space(55),
+        readonly property int tabHeight: Math.max(Style.space(36), Math.min(Style.space(55),
           Math.floor((height - footer.height - page.gap - tabs.spacing * (page.navigation.length - 1)) / page.navigation.length)))
         Layout.fillHeight: !page.compact
         Layout.fillWidth: page.compact
@@ -241,7 +249,7 @@ FocusScope {
           boundsBehavior: Flickable.StopAtBounds
           Grid {
             id: tabs
-            columns: page.compact ? (rail.width < Style.space(510) || page.hasBattery ? 3 : 4) : 1
+            columns: page.compact ? (page.hasBattery ? 5 : 4) : 1
             spacing: Style.space(4)
             Repeater {
               model: page.navigation

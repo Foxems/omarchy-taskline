@@ -306,7 +306,7 @@ FocusScope {
       }
       Control {
         text: table.narrow ? "" : table.strings.t("here")
-        iconText: table.narrow ? "▣" : ""
+        iconText: table.narrow ? "󰖲" : ""
         tooltipText: table.strings.t("here")
         visible: !!table.current
         selected: table.here
@@ -375,10 +375,26 @@ FocusScope {
             }
           }
         }
-        Label {
+        Column {
           anchors.centerIn: parent
           visible: !list.count
-          text: table.strings.t(table.sourceFeed.frame?.rows ? "empty" : table.sourceFeed.paused ? "pausedHint" : "reading")
+          spacing: table.gap
+          Label {
+            anchors.horizontalCenter: parent.horizontalCenter
+            font.bold: true
+            text: table.strings.t(table.sourceFeed.frame?.rows ? "empty" : table.sourceFeed.paused ? "pausedHint" : "reading")
+          }
+          Control {
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: !!table.sourceFeed.frame?.rows && (!!table.query || table.here || table.mine || table.appsOnly)
+            text: table.strings.t("clearFilters")
+            bordered: true
+            onClicked: {
+              table.here = table.prefs.apps = table.prefs.mine = false
+              search.clear()
+              search.forceActiveFocus()
+            }
+          }
         }
       }
     }
@@ -416,6 +432,7 @@ FocusScope {
       Control {
         visible: !!table.selected?.allowed
         text: table.strings.t("force")
+        destructive: true
         onClicked: table.ask("force")
       }
       Control {
@@ -454,17 +471,24 @@ FocusScope {
         anchors.fill: parent
         anchors.margins: table.gap
         contentHeight: actions.implicitHeight
+        boundsBehavior: Flickable.StopAtBounds
+        onVisibleChanged: if (visible) contentY = 0
+        Controls.ScrollBar.vertical: Controls.ScrollBar { width: Style.space(4) }
         clip: true
         ColumnLayout {
           id: actions
           width: parent.width
           Label { Layout.fillWidth: true; text: table.selected?.name || ""; font.bold: true }
+          PanelSeparator { Layout.fillWidth: true }
           Repeater {
             model: menu.visible ? table.selected?.windows || [] : []
             Control {
               required property var modelData
               Layout.fillWidth: true
               enabled: !!modelData.handle
+              leftAlign: true
+              iconText: "󰖲"
+              Layout.minimumWidth: 1
               text: table.strings.t("focusWindow") + " · " + (modelData.workspace + " " + modelData.monitor).replace(/[<>]/g,"")
               tooltipText: modelData.title.replace(/[<>]/g,"")
               onClicked: table.activate(modelData)
@@ -473,6 +497,8 @@ FocusScope {
           Control {
             visible: !!table.selected?.group
             Layout.fillWidth: true
+            leftAlign: true
+            iconText: table.expanded.includes(table.selected?.group) ? "󰅀" : "󰅂"
             text: table.strings.t(table.expanded.includes(table.selected?.group) ? "collapseApp" : "expandApp")
             onClicked: { menu.visible = false; table.toggle(table.selected) }
           }
@@ -480,6 +506,8 @@ FocusScope {
           Control {
             visible: !table.selected?.group
             Layout.fillWidth: true
+            leftAlign: true
+            iconText: "󰆏"
             text: table.strings.t("copyPid")
             onClicked: {
               clipboard.text = String(table.selected.pid)
@@ -488,19 +516,29 @@ FocusScope {
               menu.visible = false
             }
           }
+          Control {
+            Layout.fillWidth: true
+            leftAlign: true
+            iconText: "󰢻"
+            text: table.strings.t("columns")
+            onClicked: { menu.visible = false; table.configure() }
+          }
+          PanelSeparator { Layout.fillWidth: true; visible: !!table.selected?.allowed }
           Repeater {
-            model: table.selected?.allowed ? ["end","force"] : []
+            model: menu.visible && table.selected?.allowed ? ["end","force"] : []
             Control {
               required property string modelData
               Layout.fillWidth: true
+              leftAlign: true
+              iconText: modelData === "force" ? "󰈸" : "󰅖"
+              destructive: modelData === "force"
               text: table.strings.t(modelData)
-              onClicked: { menu.visible = false; table.ask(modelData) }
+              onClicked: {
+                const action = modelData
+                menu.visible = false
+                table.ask(action)
+              }
             }
-          }
-          Control {
-            Layout.fillWidth: true
-            text: table.strings.t("columns")
-            onClicked: { menu.visible = false; table.configure() }
           }
         }
       }

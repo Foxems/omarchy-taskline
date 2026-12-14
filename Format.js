@@ -8,7 +8,7 @@ function metric(key, background, accent) {
 }
 
 function percent(n, value) {
-  if (value == null) return "—"
+  if (!Number.isFinite(value)) return "—"
   if (value > 0 && value < 0.01) return "<" + n(0.01, 2) + "%"
   return n(value, value > 0 && value < 1 ? 2 : 1) + "%"
 }

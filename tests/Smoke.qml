@@ -140,20 +140,29 @@ ShellRoot {
           events.keyClick(Qt.Key_Escape, 0, 0)
           check(!table.query, "clear search")
           table.prefs.apps = true
-          win.render("apps")
           check(table.rows.every(r => table.windows.has(r.pid)), "window owners only")
           if (Quickshell.env("TEST_LIVE_APPS") === "1")
             check(table.rows.length > 0 && table.rows.length < manager.dataNow.rows.length, "live Hyprland windows")
+          break
+        case 8:
+          win.render("apps")
+          break
+        case 9:
           table.prefs.apps = false
           table.sourceFeed.frame = {ram: 1024, rows: [
             {name:"<b>test</b>", pid:22, start:17, user:"a", state:"R", cpu:25, rss:20, allowed:true, threads:1, age:2, parent:1}
           ]}
           break
-        case 8:
+        case 10:
           const cell = find(manager, item => item.text === "<b>test</b>" && item.textFormat === Text.PlainText)
           check(cell, "plain process name")
           events.mouseClick(cell,12,12,Qt.RightButton,Qt.NoModifier,0)
           check(table.contextOpen && table.selected?.pid === 22,"right click selects the intended row")
+          break
+        case 11:
+          win.render("context")
+          break
+        case 12:
           events.keyClick(Qt.Key_Escape,0,0)
           check(!table.contextOpen,"dismiss context menu")
           table.step(1)
@@ -167,7 +176,7 @@ ShellRoot {
           table.sourceFeed.frame = frozenFrame
           manager.go("settings")
           break
-        case 9: {
+        case 13: {
           check(manager.paused && table.sourceFeed.points.length === frozenCount, "Settings preserves pause and graph history")
           const options = find(manager,item => item instanceof Plugin.Options)
           check(options && !options.shortcutMessage, "settings and shortcut helper")
@@ -185,21 +194,35 @@ ShellRoot {
           manager.preferences.icons = false
           manager.preferences.resize("threads",12)
           check(manager.preferences.widths.threads > 90, "resize column")
-          win.render()
           break
         }
-        case 10:
+        case 14:
+          win.render()
+          break
+        case 15:
           manager.openSearch("Firefox")
           check(manager.paused && table.sourceFeed.points.length === frozenCount, "return to paused table")
           check(table.query === "firefox", "Switchboard process search")
+          table.filterBy("no-such-test-app-324173")
+          break
+        case 16:
+          win.render("empty")
+          break
+        case 17:
           manager.openSearch("startup")
           break
-        case 11:
-        case 13: {
+        case 18:
+        case 20: {
           const admin = find(manager,item => item instanceof Plugin.Manage)
-          check(admin && admin.startup === (step === 12), "management navigation")
+          check(admin && admin.startup === (step === 19), "management navigation")
           if (!admin.loaded) { step--; return }
           check(!admin.message,"management helper")
+          const serviceList = find(admin,item => item.objectName === "serviceList")
+          if (serviceList.count) {
+            check(serviceList.rowHeight >= Style.space(44), "usable service row")
+            const last = serviceList.itemAtIndex(Math.min(serviceList.count,serviceList.rowCount)-1)
+            check(last && last.y + last.height <= serviceList.height + 1, "whole service rows")
+          }
           win.render()
           if (admin.startup) {
             admin.appsOnly = true
@@ -213,14 +236,14 @@ ShellRoot {
           }
           break
         }
-        case 12:
+        case 19:
           manager.go("services")
           break
-        case 14:
+        case 21:
           table.sourceFeed.paused = false
           manager.go("battery")
           break
-        case 15:
+        case 22:
           if (table.sourceFeed.waiting) { step--; return }
           table.sourceFeed.paused = true
           table.sourceFeed.frame = Object.assign({},manager.dataNow,{
@@ -228,10 +251,16 @@ ShellRoot {
             energy:true,full:46000000,design:50000000,cycles:125}]
           })
           break
-        case 16:
+        case 23:
+          const battery = find(manager,item => item.objectName === "tab-battery")
+          const tools = find(manager,item => item.objectName === "sidebarFooter")
+          check(battery && battery.visible && battery.height > 0, "battery tab")
+          if (!manager.compact)
+            check(battery.mapToItem(tools,0,battery.height).y <= 0, "battery fits above pinned tools")
+          else check(battery.parent.height <= Style.space(62),"compact navigation fits two rows")
           win.render()
           break
-        case 17:
+        case 24:
           console.log("Taskline smoke passed")
           Qt.quit()
         }

@@ -20,6 +20,7 @@ FocusScope {
   Keys.onEnterPressed: expand()
 
   Feed { id: feed; full: false }
+  function tint(key) { return Format.metric(key,Commons.Color.popups.background,Commons.Color.accent) }
 
   function capacity(used, total) {
     if (!total) return "—"
@@ -28,6 +29,7 @@ FocusScope {
   }
   component Meter: ColumnLayout {
     id: meter
+    required property string metric
     required property string label
     required property string value
     required property real fraction
@@ -46,12 +48,13 @@ FocusScope {
       Rectangle {
         height: parent.height
         width: Math.round(track.width * Math.min(1, Math.max(0, meter.fraction)))
-        color: Commons.Color.accent
+        color: page.tint(meter.metric)
       }
     }
   }
   component Traffic: RowLayout {
     id: traffic
+    required property string metric
     required property string label
     required property string first
     required property string second
@@ -67,7 +70,7 @@ FocusScope {
         Layout.fillWidth: false
         spacing: Style.space(4)
         Label {
-          color: Commons.Color.accent
+          color: page.tint(traffic.metric)
           text: parent.index ? traffic.second : traffic.first
           font.bold: true
         }
@@ -105,12 +108,14 @@ FocusScope {
       Layout.fillWidth: true
       spacing: page.gap
       Meter {
+        metric: "cpu"
         label: "CPU"
         value: Format.temperature(I18n.formatNumber, page.dataNow?.temperature, "   ")
                + Format.percent(I18n.formatNumber, page.dataNow?.cpu)
         fraction: (page.dataNow?.cpu || 0) / 100
       }
       Meter {
+        metric: "gpu"
         readonly property var gpu: page.dataNow?.gpus?.[0]
         visible: !!gpu
         label: gpu?.name || "GPU"
@@ -119,6 +124,7 @@ FocusScope {
         fraction: (gpu?.busy || 0) / 100
       }
       Meter {
+        metric: "memory"
         label: page.strings.t("memory")
         value: page.capacity(page.dataNow?.used, page.dataNow?.ram)
         fraction: page.dataNow ? page.dataNow.used / page.dataNow.ram : 0
@@ -129,12 +135,14 @@ FocusScope {
         Label { text: page.capacity(page.dataNow?.swapped, page.dataNow?.swap) }
       }
       Traffic {
+        metric: "network"
         label: page.strings.t("network")
         first: "↓"
         second: "↑"
         rates: page.dataNow?.net
       }
       Traffic {
+        metric: "disk"
         label: page.strings.t("disk")
         first: "R"
         second: "W"

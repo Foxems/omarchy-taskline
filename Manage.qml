@@ -6,6 +6,7 @@ import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "Format.js" as Format
 
 FocusScope {
   id: manager
@@ -21,6 +22,7 @@ FocusScope {
   property bool partial: false
   property bool loaded: false
   readonly property string mode: startup ? "startup" : system ? "system" : "services"
+  readonly property bool tight: width < Style.space(510) || height < Style.space(350)
   readonly property var filtered: {
     const term = search.text.trim().toLowerCase()
     return rows.filter(r => (startup ? !appsOnly || !!r.version : !failedOnly || r.status === "failed")
@@ -74,7 +76,7 @@ FocusScope {
   }
   ColumnLayout {
     anchors.fill: parent
-    spacing: Style.space(10)
+    spacing: Style.space(manager.tight ? 6 : 10)
     enabled: !manager.pending
     RowLayout {
       Label {
@@ -99,13 +101,16 @@ FocusScope {
         }
       }
       Control {
-        text: manager.strings.t("reload")
+        text: manager.tight ? "" : manager.strings.t("reload")
+        iconText: manager.tight ? "󰑐" : ""
+        tooltipText: manager.strings.t("reload")
         bordered: true
         enabled: !worker.running
         onClicked: manager.refresh()
       }
     }
     Label {
+      visible: manager.height > Style.space(300)
       Layout.fillWidth: true
       wrapMode: Text.WordWrap
       maximumLineCount: 3
@@ -142,10 +147,39 @@ FocusScope {
       text: worker.running ? manager.strings.t("loading")
         : manager.message ? manager.strings.t(manager.message)
         : manager.partial ? manager.strings.t("partial")
-        : !list.count ? manager.strings.t("noItems") : ""
+        : ""
+    }
+    ColumnLayout {
+      visible: manager.loaded && !list.count && !manager.message && !manager.partial
+      Layout.fillWidth: true
+      Layout.fillHeight: true
+      spacing: Style.space(6)
+      Item { Layout.fillHeight: true }
+      Label {
+        Layout.alignment: Qt.AlignHCenter
+        font.bold: true
+        text: manager.strings.t(manager.failedOnly && !search.text ? "noFailures" : "noItems")
+      }
+      Control {
+        visible: !!search.text || manager.failedOnly || manager.appsOnly
+        Layout.alignment: Qt.AlignHCenter
+        text: manager.strings.t("clearFilters")
+        bordered: true
+        onClicked: {
+          manager.failedOnly = manager.appsOnly = false
+          search.clear()
+          search.forceActiveFocus()
+        }
+      }
+      Item { Layout.fillHeight: true }
     }
     ListView {
       id: list
+      objectName: "serviceList"
+      visible: count > 0
+      readonly property int rowCount: Math.max(1, Math.floor(height / Style.space(manager.tight ? 46 : 53)))
+      readonly property real rowHeight: height / rowCount
+      snapMode: ListView.SnapToItem
       Layout.fillWidth: true
       Layout.fillHeight: true
       Layout.minimumHeight: 0
@@ -154,40 +188,57 @@ FocusScope {
       boundsBehavior: Flickable.StopAtBounds
       Controls.ScrollBar.vertical: Controls.ScrollBar {}
       model: manager.filtered
-      delegate: ColumnLayout {
+      delegate: Item {
         id: line
         required property var modelData
         width: list.width - Style.space(12)
-        spacing: Style.space(6)
+        height: list.rowHeight
         RowLayout {
-          Layout.fillWidth: true
-          Layout.topMargin: Style.space(6)
+          anchors.verticalCenter: parent.verticalCenter
+          width: parent.width
+          spacing: Style.space(manager.tight ? 4 : 8)
           ColumnLayout {
             Layout.fillWidth: true
             Layout.minimumWidth: 1
+            spacing: Style.space(2)
             Label { Layout.fillWidth: true; font.bold: true; text: line.modelData.name }
             Label { Layout.fillWidth: true; font.pixelSize: Style.font.bodySmall; opacity: 0.7; text: line.modelData.source }
           }
           Label {
+            Layout.preferredWidth: Style.space(72)
+            horizontalAlignment: Text.AlignRight
+            font.pixelSize: Style.font.bodySmall
             text: manager.strings.t("status." + line.modelData.status,line.modelData.status)
             color: line.modelData.status === "failed" ? Commons.Color.urgent
-              : ["active","enabled"].includes(line.modelData.status) ? Commons.Color.accent : Commons.Color.popups.text
+              : ["active","enabled"].includes(line.modelData.status)
+                ? Format.metric("memory",Commons.Color.popups.background,Commons.Color.accent) : Commons.Color.popups.text
+          }
+          Item {
+            visible: !manager.system && !line.modelData.actions.length
+            Layout.preferredWidth: manager.actionWidth
           }
           Repeater {
+            id: buttons
             model: line.modelData.actions
             Control {
               required property string modelData
-              text: manager.strings.t(modelData)
+              Layout.preferredWidth: buttons?.count === 1 ? manager.actionWidth
+                : (manager.actionWidth - Style.space(manager.tight ? 4 : 8)) / 2
+              text: manager.tight && !manager.startup ? "" : manager.strings.t(modelData)
+              iconText: text ? "" : modelData === "stop" ? "󰓛" : modelData === "restart" ? "󰑓" : "󰐊"
+              tooltipText: text ? "" : manager.strings.t(modelData)
+              horizontalPadding: Style.space(5)
               enabled: !worker.running
               bordered: true
               onClicked: manager.ask(line.modelData,modelData)
             }
           }
         }
-        PanelSeparator { Layout.fillWidth: true }
+        PanelSeparator { anchors.bottom: parent.bottom; width: parent.width }
       }
     }
   }
+  readonly property int actionWidth: Style.space(startup ? 86 : tight ? 70 : 194)
   Rectangle {
     visible: !!manager.pending
     anchors.fill: parent

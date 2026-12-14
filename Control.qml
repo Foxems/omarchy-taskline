@@ -11,14 +11,17 @@ Rectangle {
   property bool selected: false
   property bool bordered: false
   property bool leftAlign: false
+  property bool destructive: false
+  property color iconColor: ink
   property int horizontalPadding: Style.space(9)
   property color foreground: Commons.Color.popups.text
   readonly property bool hot: mouse.containsMouse || activeFocus
-  readonly property color ink: selected || hot ? Commons.Color.accent : foreground
+  readonly property color ink: destructive ? Commons.Color.urgent : selected || hot ? Commons.Color.accent : foreground
   signal clicked()
   activeFocusOnTab: true
   implicitHeight: Style.space(30)
-  implicitWidth: !text ? implicitHeight : row.implicitWidth + 2 * horizontalPadding
+  implicitWidth: !text ? implicitHeight : caption.implicitWidth + iconSpace + 2 * horizontalPadding
+  readonly property int iconSpace: iconText ? Style.space(22) : 0
   color: selected ? Qt.alpha(Commons.Color.accent,0.16) : hot ? Qt.alpha(foreground,0.09) : "transparent"
   radius: Style.cornerRadius
   border.width: activeFocus || (bordered && !selected) ? 1 : 0
@@ -39,14 +42,16 @@ Rectangle {
     OpticalGlyph {
       visible: !!chip.iconText
       text: chip.iconText
-      color: chip.ink
+      color: chip.iconColor
       width: Style.space(16)
       height: chip.height
       paintedSize: Style.space(chip.iconText === "󰅖" ? 11 : 14)
       fontSize: Style.font.iconLarge
     }
     Label {
+      id: caption
       visible: !!chip.text
+      width: Math.max(0, Math.min(implicitWidth,chip.width - 2 * chip.horizontalPadding - chip.iconSpace))
       text: chip.text
       color: chip.ink
       font.bold: chip.selected

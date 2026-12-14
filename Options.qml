@@ -39,7 +39,13 @@ Flickable {
   contentWidth: width
   contentHeight: body.implicitHeight
   boundsBehavior: Flickable.StopAtBounds
-  Controls.ScrollBar.vertical: Controls.ScrollBar {}
+  Controls.ScrollBar.vertical: Controls.ScrollBar {
+    width: Style.space(6)
+    policy: Controls.ScrollBar.AsNeeded
+    active: true
+  }
+  Keys.onDownPressed: contentY = Math.min(Math.max(0,contentHeight-height), contentY + Style.space(36))
+  Keys.onUpPressed: contentY = Math.max(0,contentY - Style.space(36))
   Keys.onEscapePressed: if (!changing) done()
   component Section: RowLayout {
     property alias title: heading.text
@@ -67,7 +73,7 @@ Flickable {
         Layout.minimumWidth: 0
         Layout.leftMargin: Style.space(6)
         visible: options.width >= Style.space(520)
-        text: "Taskline 0.3.1"
+        text: "Taskline 0.3.2"
         font.pixelSize: Style.font.bodySmall
         opacity: 0.65
       }
@@ -165,8 +171,15 @@ Flickable {
             leftAlign: true
             iconText: setting.chosen ? "󰄲" : "󰄱"
             text: options.prefs.title(options.strings, setting.modelData)
-            opacity: setting.chosen ? 1 : 0.62
+            iconColor: setting.chosen ? Commons.Color.accent : Commons.Color.popups.text
+            opacity: setting.chosen ? 1 : 0.68
             onClicked: options.prefs.change(setting.modelData,0)
+          }
+          Label {
+            visible: setting.chosen && setting.width > Style.space(355)
+            font.pixelSize: Style.font.bodySmall
+            opacity: 0.7
+            text: I18n.formatNumber(options.prefs.widthFor(setting.modelData)) + " px"
           }
           Repeater {
             model: setting.chosen ? ["narrower","wider","earlier","later"] : []
