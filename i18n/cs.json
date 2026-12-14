@@ -138,6 +138,7 @@
   "reload": "Obnovit",
   "find": "Hledat podle názvu",
   "failedOnly": "Pouze s chybou",
+  "appsOnly": "Jen aplikace",
   "loading": "Aktualizace…",
   "partial": "Některé položky nelze načíst.",
   "noItems": "Žádné odpovídající položky.",

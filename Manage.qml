@@ -13,6 +13,7 @@ FocusScope {
   required property bool startup
   property bool system: false
   property bool failedOnly: false
+  property bool appsOnly: false
   property var rows: []
   property var target: null
   property string pending: ""
@@ -22,7 +23,7 @@ FocusScope {
   readonly property string mode: startup ? "startup" : system ? "system" : "services"
   readonly property var filtered: {
     const term = search.text.trim().toLowerCase()
-    return rows.filter(r => (startup || !failedOnly || r.status === "failed")
+    return rows.filter(r => (startup ? !appsOnly || !!r.version : !failedOnly || r.status === "failed")
       && (r.name + " " + r.source).toLowerCase().includes(term))
   }
   function refresh(request = {}) {
@@ -122,11 +123,14 @@ FocusScope {
         onTextChanged: list.positionViewAtBeginning()
       }
       Control {
-        visible: !manager.startup
-        selected: manager.failedOnly
+        selected: manager.startup ? manager.appsOnly : manager.failedOnly
         bordered: true
-        text: manager.strings.t("failedOnly")
-        onClicked: manager.failedOnly = !manager.failedOnly
+        text: manager.strings.t(manager.startup ? "appsOnly" : "failedOnly")
+        onClicked: {
+          if (manager.startup) manager.appsOnly = !manager.appsOnly
+          else manager.failedOnly = !manager.failedOnly
+          list.positionViewAtBeginning()
+        }
       }
     }
     Label {

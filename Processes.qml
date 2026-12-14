@@ -56,7 +56,7 @@ FocusScope {
         const id = window.wayland?.appId || window.lastIpcObject?.class || ""
         const entry = id ? DesktopEntries.heuristicLookup(id) : null
         titles.get(pid).push({title, id:entry?.id || id, name:entry?.name || id,
-          icon:entry?.icon, workspace:window.workspace?.name || "", monitor:window.monitor?.name || "",
+          icon:entry?.icon, workspace:window.workspace?.name || "", monitor:window.workspace?.monitor?.name || "",
           handle:window.wayland})
       }
     }
@@ -212,15 +212,16 @@ FocusScope {
       font.bold: header || !!row?.group
       Image {
         id: picture
+        readonly property string appIcon: identity.row?.icon || ""
+        readonly property string taskName: identity.row?.name || ""
         visible: !!source.toString()
         x: table.gap + (identity.row?.child ? Style.space(22) : 0)
         anchors.verticalCenter: parent.verticalCenter
         width: Style.space(18); height: width
         sourceSize: Qt.size(width,height)
         source: {
-          const r = identity.row
-          if (!r || !table.prefs.icons) return ""
-          const icon = r.icon || DesktopEntries.heuristicLookup(r.name)?.icon
+          if (!taskName || !table.prefs.icons) return ""
+          const icon = appIcon || DesktopEntries.heuristicLookup(taskName)?.icon
           if (icon && /^\/usr\/share\/(icons|pixmaps)\/(?!.*\.\.)[\w+./-]+\.(png|svg|xpm)$/i.test(icon)) return "file://" + icon
           return icon && /^[a-z0-9_.+-]+$/i.test(icon) ? Quickshell.iconPath(icon,true) : ""
         }

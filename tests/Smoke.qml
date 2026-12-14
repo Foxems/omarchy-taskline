@@ -163,6 +163,8 @@ ShellRoot {
           check(!admin.message,"management helper")
           win.render()
           if (admin.startup) {
+            admin.appsOnly = true
+            check(admin.filtered.every(r => !r.id.endsWith(".service")), "separate startup apps from services")
             const row = admin.rows.find(r => r.id === "xdg:taskline-test.desktop")
             check(row?.actions[0] === "disable","startup discovery")
             admin.ask(row,row.actions[0])

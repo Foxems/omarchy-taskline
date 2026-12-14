@@ -138,6 +138,7 @@
   "reload": "Refresh",
   "find": "Search by name",
   "failedOnly": "Failed only",
+  "appsOnly": "Apps only",
   "loading": "Updating…",
   "partial": "Some entries could not be loaded.",
   "noItems": "No matching entries.",
