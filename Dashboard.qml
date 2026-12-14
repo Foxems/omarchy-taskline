@@ -18,7 +18,8 @@ FocusScope {
   readonly property var navigation: [
     ["processes", "󰉹"], ["cpu", "󰻠"], ["memory", "󰍛"],
     ["gpu", "󰢮"], ["disk", "󰋊"], ["network", "󰈀"]
-  ]
+  ].concat(dataNow?.batteries?.length ? [["battery","󰁹"]] : [])
+  onNavigationChanged: if (section === "battery" && !dataNow?.batteries?.length) go("processes")
   readonly property var gpu: dataNow?.gpus?.[gpuIndex] || dataNow?.gpus?.[0]
   property int gpuIndex: 0
   implicitWidth: Style.space(1026)
@@ -29,7 +30,7 @@ FocusScope {
   Preferences { id: prefs }
   readonly property alias preferences: prefs
   property string previous: "processes"
-  Feed { id: feed; full: true; preferences: prefs }
+  Feed { id: feed; full: true; preferences: prefs; columns: list.item?.fields || [] }
 
   function go(key) {
     if (list.item?.pending || feed.failed) return
@@ -46,6 +47,7 @@ FocusScope {
   function value(key) {
     const d = dataNow
     if (!d) return "—"
+    if (key === "battery") return Format.percent(I18n.formatNumber,d.batteries?.[0]?.charge)
     if (key === "processes") return d.rows ? strings.tn("count", d.rows.length).arg(I18n.formatNumber(d.rows.length)) : ""
     if (key === "cpu") return Format.percent(I18n.formatNumber, d.cpu)
     if (key === "gpu") return gpu?.asleep ? strings.t("sleeping") : Format.percent(I18n.formatNumber, gpu?.busy)
@@ -65,7 +67,7 @@ FocusScope {
     required property string sectionKey
     required property string glyph
     readonly property bool selected: page.section === sectionKey
-    readonly property bool chart: !page.compact && sectionKey !== "processes"
+    readonly property bool chart: !page.compact && !["processes","battery"].includes(sectionKey)
     readonly property string title: strings.t(sectionKey)
     implicitHeight: Style.space(page.compact ? 36 : 65)
     implicitWidth: Style.space(page.compact ? 102 : 192)

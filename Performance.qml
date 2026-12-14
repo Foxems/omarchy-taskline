@@ -166,7 +166,7 @@ Flickable {
       font.pixelSize: Style.font.title
     }
     ColumnLayout {
-      visible: view.section !== "gpu" || view.gpu?.busy != null
+      visible: view.section !== "battery" && (view.section !== "gpu" || view.gpu?.busy != null)
       Layout.fillWidth: true
       spacing: Style.space(6)
       Item {
@@ -211,10 +211,45 @@ Flickable {
       Layout.fillWidth: true
       active: view.ready
       sourceComponent: view.section === "cpu" ? processor : view.section === "disk" ? storage
-        : view.section === "network" ? network : view.section === "gpu" ? graphics : memory
+        : view.section === "network" ? network : view.section === "gpu" ? graphics
+        : view.section === "battery" ? batteries : memory
     }
   }
 
+  Component {
+    id: batteries
+    ColumnLayout {
+      Repeater {
+        model: view.frame?.batteries?.length || 0
+        ColumnLayout {
+          id: pack
+          required property int index
+          readonly property var reading: view.frame?.batteries?.[index]
+          Layout.fillWidth: true
+          spacing: view.gap
+          function capacity(n) {
+            return reading?.energy ? view.num(n / 1e6,1," Wh") : view.num(n / 1000,0," mAh")
+          }
+          Capacity {
+            label: (pack.reading?.id || "") + "  ·  " + view.strings.t(pack.reading?.status || "Unknown","—")
+            detail: view.pct(pack.reading?.charge)
+            percent: (pack.reading?.charge || 0) / 100
+          }
+          Facts {
+            perRow: 3
+            items: [
+              ["health",view.pct(pack.reading?.health)], ["cycles",view.num(pack.reading?.cycles)],
+              ["power",view.num(pack.reading?.watts,1," W")],
+              ["fullCapacity",pack.reading?.full ? pack.capacity(pack.reading.full) : "—"],
+              ["design",pack.reading?.design ? pack.capacity(pack.reading.design) : "—"],
+              ["remaining",Format.duration(I18n.formatNumber,pack.reading?.remaining)]
+            ]
+          }
+          PanelSeparator { Layout.fillWidth: true }
+        }
+      }
+    }
+  }
   Component {
     id: processor
     ColumnLayout {

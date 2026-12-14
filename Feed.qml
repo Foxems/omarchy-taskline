@@ -6,6 +6,7 @@ Item {
   id: feed
   required property bool full
   property var preferences: null
+  property var columns: []
   property string page: full ? "processes" : "quick"
   property var history: []
   property var frame: null
@@ -17,7 +18,7 @@ Item {
   function request(payload) {
     refresh.stop()
     waiting = true
-    worker.write(JSON.stringify(Object.assign({page}, payload)) + "\n")
+    worker.write(JSON.stringify(Object.assign({page, columns}, payload)) + "\n")
   }
   onPageChanged: {
     if (!frame || waiting || failed) return

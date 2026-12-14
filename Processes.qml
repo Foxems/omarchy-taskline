@@ -378,6 +378,8 @@ FocusScope {
           font.pixelSize: Style.font.bodySmall
           opacity: 0.74
           text: table.sourceFeed.frame?.limited ? table.strings.t("limited")
+              : table.sourceFeed.frame?.networkUnavailable ? table.strings.t("noTcp")
+              : !table.selected && (table.fields.includes("rx") || table.fields.includes("tx")) ? table.strings.t("tcpHint")
               : table.appsOnly && !table.selected?.child ? table.strings.t("groupHint")
               : !table.selected ? table.strings.t("hint")
               : table.strings.t("detail").arg(table.selected.parent)

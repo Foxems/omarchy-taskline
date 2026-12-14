@@ -110,5 +110,19 @@
   "focusWindow": "Přejít na okno",
   "expandApp": "Zobrazit procesy",
   "collapseApp": "Skrýt procesy",
-  "groupHint": "Kliknutím zobrazíte procesy. Sdílená paměť se může počítat vícekrát."
+  "groupHint": "Kliknutím zobrazíte procesy. Sdílená paměť se může počítat vícekrát.",
+  "tcpHint": "Pouze aktivní TCP. Pomlčka znamená chybějící údaj.",
+  "noTcp": "Rychlosti TCP nejsou dostupné. Zkontrolujte instalaci iproute2.",
+  "battery": "Baterie",
+  "health": "Kondice baterie",
+  "cycles": "Počet cyklů",
+  "fullCapacity": "Plná kapacita",
+  "design": "Původní kapacita",
+  "remaining": "Odhad výdrže",
+  "Charging": "Nabíjení",
+  "Discharging": "Vybíjení",
+  "Full": "Nabito",
+  "Not charging": "Nenabíjí se",
+  "stats": "Min. %1    Průměr %2    Max. %3",
+  "ago": "Před %1 s"
 }

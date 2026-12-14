@@ -5,6 +5,9 @@ import signal
 import sys
 import time
 
+if sys.flags.isolated:
+    sys.path.append(os.path.dirname(os.path.realpath(__file__)))
+import Metrics
 
 HZ = os.sysconf("SC_CLK_TCK")
 PAGE = os.sysconf("SC_PAGE_SIZE")
@@ -325,8 +328,12 @@ class Sampler:
         self.model = cpu_model() if full else ""
         self.sensor = cpu_sensor()
         self.threads = []
+        self.tcp = {}
+        self.clients = {}
+        self.batteries = []
+        self.power_at = -60
 
-    def sample(self, page="processes"):
+    def sample(self, page="processes", columns=()):
         now = counters(self.full)
         before = self.last or now
         self.last = now
@@ -340,6 +347,10 @@ class Sampler:
                       uptime=int(float(read("/proc/uptime").split()[0])))
         if not self.full:
             return result
+        if now[0] - self.power_at >= (2 if page == "battery" else 30):
+            self.batteries = Metrics.batteries()
+            self.power_at = now[0]
+        result["batteries"] = self.batteries
         result["logical"] = [{"id": key, "cpu": utilization(value, before[5].get(key))}
                              for key, value in now[5].items()]
         if page == "cpu":
@@ -360,6 +371,8 @@ class Sampler:
                      rates=rates({name: data}, before[3], elapsed))
                 for name, data in now[3].items()]
         if page != "processes":
+            self.tcp = {}
+            self.clients = {}
             self.rows = {}
             self.io = {}
             return result
@@ -387,6 +400,11 @@ class Sampler:
             row.update(cpu=cpu, mine=uid == UID, user=self.users.get(uid, str(uid)),
                        allowed=allowed(row), age=max(0, result["uptime"] - row["start"] // HZ))
             rows[pid] = row
+        self.clients = Metrics.graphics(rows, self.clients, elapsed) if {"gpu", "vram"}.intersection(columns) else {}
+        self.tcp = Metrics.network(rows, self.tcp, elapsed) if {"rx", "tx"}.intersection(columns) else {}
+        if self.tcp is None:
+            self.tcp = {}
+            result["networkUnavailable"] = True
         self.rows = rows
         self.io = io
         result["rows"] = list(rows.values())
@@ -400,7 +418,8 @@ def main():
         if request.get("reset"):
             sampler.last = None
         status = send_action(request, sampler.rows) if request.get("action") else ""
-        print(json.dumps(dict(sampler.sample(request.get("page", "processes")), status=status), separators=(",", ":")), flush=True)
+        frame = sampler.sample(request.get("page", "processes"), request.get("columns", []))
+        print(json.dumps(dict(frame, status=status), separators=(",", ":")), flush=True)
 
 
 if __name__ == "__main__":

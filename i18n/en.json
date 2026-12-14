@@ -110,5 +110,19 @@
   "focusWindow": "Go to window",
   "expandApp": "Show processes",
   "collapseApp": "Hide processes",
-  "groupHint": "Click an app to see its processes. Shared memory may count more than once."
+  "groupHint": "Click an app to see its processes. Shared memory may count more than once.",
+  "tcpHint": "Live TCP only. A dash means no reading, not zero.",
+  "noTcp": "TCP rates unavailable. Check that iproute2 is installed.",
+  "battery": "Battery",
+  "health": "Battery health",
+  "cycles": "Charge cycles",
+  "fullCapacity": "Full capacity",
+  "design": "Design capacity",
+  "remaining": "Time left (est.)",
+  "Charging": "Charging",
+  "Discharging": "On battery",
+  "Full": "Fully charged",
+  "Not charging": "Not charging",
+  "stats": "Low %1    Average %2    Peak %3",
+  "ago": "%1 s ago"
 }
