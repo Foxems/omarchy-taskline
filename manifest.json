@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "foxems.taskline",
+  "name": "Taskline",
+  "version": "0.1.0",
+  "author": "Foxems",
+  "license": "MIT",
+  "description": "Check system usage, find a process and end a stuck task from the bar.",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Taskline",
+    "description": "System usage and task manager",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

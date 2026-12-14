@@ -1,0 +1,75 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import qs.Commons
+import qs.Ui
+import "." as Taskline
+
+BarWidget {
+  id: root
+  moduleName: "foxems.taskline"
+  implicitWidth: button.implicitWidth
+  implicitHeight: button.implicitHeight
+  property bool opened: false
+  property bool full: false
+  property bool popoutSwitchClosing: false
+  readonly property bool locked: !!bar?.sessionLocked
+  onLockedChanged: if (locked) close()
+
+  function open() { if (!locked) { full = true; opened = true } }
+  function close() { opened = false }
+  function closeForPopoutSwitch() {
+    popoutSwitchClosing = true
+    close()
+    Qt.callLater(() => popoutSwitchClosing = false)
+  }
+  function togglePanel() { opened ? close() : open() }
+  function showView(expanded) {
+    if (locked) return
+    if (opened && full === expanded) close()
+    else { full = expanded; opened = true }
+  }
+
+  Translations { id: catalog; directory: Qt.resolvedUrl("i18n") }
+  ShellIpc {
+    target: "foxems.taskline"
+    function open(): void { root.bar.shell.summon(root.moduleName, "{}") }
+  }
+  WidgetButton {
+    id: button
+    anchors.fill: parent
+    bar: root.bar
+    text: "󰐰"
+    fontSize: Style.font.heading
+    tooltipText: catalog.t("tooltip")
+    onPressed: mouseButton => root.showView(mouseButton === Qt.RightButton)
+  }
+  KeyboardPanel {
+    id: panel
+    anchorItem: button
+    owner: root
+    bar: root.bar
+    open: root.opened
+    focusTarget: loadedContent
+    contentWidth: fittedContentWidth(Style.space(root.full ? 840 : 360))
+    contentHeight: fittedContentHeight(loadedContentHeight)
+    onVisibleChanged: if (!visible && !open) contentRequested = false
+    content: root.full ? manager : quick
+  }
+  Component {
+    id: quick
+    Taskline.Dashboard {
+      strings: catalog
+      full: false
+      onExpand: root.open()
+      onDismiss: root.close()
+    }
+  }
+  Component {
+    id: manager
+    Taskline.Dashboard {
+      strings: catalog
+      full: true
+      onDismiss: root.close()
+    }
+  }
+}
