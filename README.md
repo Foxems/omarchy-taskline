@@ -30,7 +30,9 @@ Already installed? Run `omarchy plugin update foxems.taskline` and, if you use i
 
 With **Switchboard 0.6.1** or newer, type `> tasks firefox` to filter the table. Replace `firefox` with `cpu`, `memory`, `gpu`, `disk`, `network`, `battery`, `startup`, `services` or `settings` to open that page instead.
 
-To open the full view from a keybinding, use `omarchy-shell shell summon foxems.taskline '{}'`. Taskline doesn't change existing shortcuts.
+**Super + Shift + T** normally launches btop (Activity). To open Taskline instead, enable **Settings → Keyboard shortcut**. This is off by default and independent of display preferences. It backs up `~/.config/hypr/bindings.lua`, adds a marked `o.rebind` override, reloads Hyprland and checks the result. A conflicting custom shortcut or symlinked bindings file is left alone. Turn the switch off before uninstalling to remove just that override. If the widget is unavailable the command falls back to btop.
+
+For a different shortcut, bind `omarchy-shell shell summon foxems.taskline '{}'` yourself.
 
 ## Removal
 

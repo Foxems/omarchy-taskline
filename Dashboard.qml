@@ -17,7 +17,7 @@ FocusScope {
   readonly property int gap: Style.space(14)
   readonly property bool hasBattery: !!dataNow?.batteries?.length
   readonly property bool managing: section === "startup" || section === "services"
-  readonly property bool confirming: !!list.item?.pending || !!management.item?.pending
+  readonly property bool confirming: !!list.item?.pending || !!management.item?.pending || !!options.item?.changing
   readonly property var navigation: [
     ["processes", "󰉹"], ["cpu", "󰻠"], ["memory", "󰍛"],
     ["gpu", "󰢮"], ["disk", "󰋊"], ["network", "󰈀"]

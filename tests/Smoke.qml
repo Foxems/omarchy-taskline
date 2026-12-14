@@ -65,6 +65,7 @@ ShellRoot {
     property int step: 0
     property bool captured: false
     property bool firstFrame: true
+    property int shortcutStep: 0
     onTriggered: {
       try {
         if (firstFrame && manager.dataNow) {
@@ -157,8 +158,18 @@ ShellRoot {
           check(!table.selected && !table.pending, "reused PID cancels confirmation")
           manager.go("settings")
           break
-        case 9:
-          check(find(manager,item => item instanceof Plugin.Options), "settings")
+        case 9: {
+          const options = find(manager,item => item instanceof Plugin.Options)
+          check(options && !options.shortcutMessage, "settings and shortcut helper")
+          if (!options.shortcutState || options.changing) { step--; return }
+          const shortcut = find(options,item => item.objectName === "tasklineShortcut")
+          check(shortcut.checked === (shortcutStep === 1), "shortcut state matches the file")
+          if (shortcutStep < 2) {
+            events.mouseClick(shortcut,shortcut.width/2,shortcut.height/2,Qt.LeftButton,Qt.NoModifier,0)
+            shortcutStep++
+            step--
+            return
+          }
           manager.preferences.change("threads",0)
           check(manager.preferences.columns[0] === "threads", "show column")
           manager.preferences.icons = false
@@ -166,6 +177,7 @@ ShellRoot {
           check(manager.preferences.widths.threads > 90, "resize column")
           win.render()
           break
+        }
         case 10:
           manager.openSearch("Firefox")
           check(table.query === "firefox", "Switchboard process search")

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as Controls
+import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -10,13 +11,36 @@ Flickable {
   id: options
   required property var prefs
   required property var strings
+  property string shortcutState: ""
+  property string shortcutMessage: ""
+  readonly property bool changing: shortcut.running && shortcut.action !== "status"
+  Process {
+    id: shortcut
+    property string action: "status"
+    command: ["python3","-I","-B","-S",
+      decodeURIComponent(String(Qt.resolvedUrl("Shortcut.py")).replace(/^file:\/\//,"")), action]
+    Component.onCompleted: running = true
+    stdout: StdioCollector {
+      onStreamFinished: {
+        const result = text.trim()
+        if (["on","off"].includes(result)) {
+          options.shortcutState = result
+          options.shortcutMessage = ""
+        } else {
+          options.shortcutMessage = result || "shortcutError"
+          if (result === "shortcutConflict") options.shortcutState = ""
+        }
+      }
+    }
+    onExited: code => { if (code !== 0) options.shortcutMessage = "shortcutError" }
+  }
   signal done()
   clip: true
   contentWidth: width
   contentHeight: body.implicitHeight
   boundsBehavior: Flickable.StopAtBounds
   Controls.ScrollBar.vertical: Controls.ScrollBar {}
-  Keys.onEscapePressed: done()
+  Keys.onEscapePressed: if (!changing) done()
   component Section: RowLayout {
     property alias title: heading.text
     Layout.fillWidth: true
@@ -49,7 +73,7 @@ Flickable {
       }
       Item { visible: options.width < Style.space(520); Layout.fillWidth: true }
       Control { text: options.strings.t("reset"); onClicked: options.prefs.reset() }
-      Control { text: options.strings.t("done"); bordered: true; onClicked: options.done() }
+      Control { text: options.strings.t("done"); enabled: !options.changing; bordered: true; onClicked: options.done() }
     }
     Section { title: options.strings.t("appearance") }
     RowLayout {
@@ -76,6 +100,40 @@ Flickable {
           onClicked: options.prefs.interval = modelData
         }
       }
+    }
+    Section { title: options.strings.t("shortcut") }
+    RowLayout {
+      Label {
+        Layout.fillWidth: true
+        text: options.strings.t("shortcutLabel")
+        wrapMode: Text.WordWrap
+        maximumLineCount: 2
+      }
+      ToggleSwitch {
+        objectName: "tasklineShortcut"
+        checked: options.shortcutState === "on"
+        enabled: !!options.shortcutState && !shortcut.running
+        opacity: enabled ? 1 : 0.5
+        trackHeight: Style.space(18)
+        Accessible.name: options.strings.t("shortcutLabel")
+        activeFocusOnTab: true
+        hasCursor: activeFocus
+        Keys.onSpacePressed: toggled()
+        Keys.onReturnPressed: toggled()
+        onToggled: {
+          if (!enabled) return
+          shortcut.action = checked ? "disable" : "enable"
+          shortcut.running = true
+        }
+      }
+    }
+    Label {
+      Layout.fillWidth: true
+      wrapMode: Text.WordWrap
+      maximumLineCount: 3
+      font.pixelSize: Style.font.bodySmall
+      opacity: 0.8
+      text: options.strings.t(options.changing ? "loading" : options.shortcutMessage || "shortcutHint")
     }
     Section { title: options.strings.t("columns") }
     Label {
