@@ -23,7 +23,7 @@ FocusScope {
   property var expanded: []
   property bool here: false
   readonly property string current: Hyprland.focusedMonitor?.activeWorkspace?.name || ""
-  readonly property bool contextOpen: menu.visible
+  readonly property bool contextOpen: menu.visible || chooser.visible
   readonly property var desktopIcons: prefs.icons ? Apps.iconIndex(DesktopEntries.applications.values) : new Map()
   readonly property var windowIcons: {
     const icons = new Map()
@@ -33,16 +33,23 @@ FocusScope {
     }
     return icons
   }
-  readonly property var fields: {
-    let room = width - gap - Style.space(narrow ? 118 : 176)
-    const result = []
-    for (const key of prefs.columns) {
-      if (appsOnly && ["pid","state"].includes(key)) continue
-      room -= prefs.widthFor(key)
-      if (room < 0) break
-      result.push(key)
+  readonly property var fields: prefs.columns
+  readonly property real dataWidth: fields.reduce((sum,k) => sum + prefs.widthFor(k), 0)
+  readonly property real nameWidth: Math.max(Style.space(narrow ? 118 : 176), width - gap - dataWidth)
+  readonly property real viewport: Math.max(1, width - gap - nameWidth)
+  readonly property real offset: Math.round(scroll.position * dataWidth)
+  property int insertion: -1
+  function scrollBy(delta) {
+    scroll.position = Math.max(0, Math.min(1 - scroll.size, scroll.position + delta / Math.max(1,dataWidth)))
+  }
+  function dropIndex(x) {
+    let left = nameWidth - offset
+    for (let i = 0; i < fields.length; i++) {
+      const w = prefs.widthFor(fields[i])
+      if (x < left + w / 2) return i
+      left += w
     }
-    return result
+    return fields.length
   }
   readonly property string sortKey: fields.includes(prefs.sort) || prefs.sort === "name" ? prefs.sort : fields[0] || "name"
   readonly property bool descending: prefs.descending
@@ -118,7 +125,7 @@ FocusScope {
     }
   }
   function sortBy(key) {
-    prefs.descending = sortKey === key ? !descending : !["name","user","state","workspace","pid"].includes(key)
+    prefs.descending = sortKey === key ? !descending : !["name","user","command","state","workspace","pid","parent","nice"].includes(key)
     prefs.sort = key
     list.positionViewAtBeginning()
   }
@@ -140,7 +147,8 @@ FocusScope {
     search.forceActiveFocus()
   }
   function back() {
-    if (menu.visible) menu.visible = false
+    if (chooser.visible) chooser.visible = false
+    else if (menu.visible) menu.visible = false
     else if (pending) finish(false)
     else if (query) search.clear()
     else dismiss()
@@ -156,7 +164,7 @@ FocusScope {
   }
   Keys.onEscapePressed: back()
   Keys.onPressed: event => {
-    if (pending || menu.visible) return
+    if (pending || contextOpen) return
     if (event.key === Qt.Key_Down) step(1)
     else if (event.key === Qt.Key_Up) step(-1)
     else if (event.key === Qt.Key_F && event.modifiers === Qt.ControlModifier) {
@@ -173,7 +181,7 @@ FocusScope {
     property string value: ""
     property bool numeric: false
     property real fraction: 0
-    readonly property bool header: !!parent?.header
+    required property bool header
     readonly property bool sorted: table.sortKey === field
     text: header ? title + (sorted ? (table.descending ? " ↓" : " ↑") : "") : value
     font.bold: header
@@ -202,10 +210,56 @@ FocusScope {
       hoverEnabled: enabled
       cursorShape: Qt.PointingHandCursor
       acceptedButtons: Qt.LeftButton | Qt.RightButton
-      onClicked: event => event.button === Qt.RightButton ? table.configure() : table.sortBy(cell.field)
+      property real startX
+      property bool moving: false
+      preventStealing: true
+      onPressed: event => {
+        startX = mapToItem(table,event.x,0).x
+        moving = false
+      }
+      onPositionChanged: event => {
+        if (!(pressedButtons & Qt.LeftButton) || cell.field === "name") return
+        const x = mapToItem(table,event.x,0).x
+        if (!moving && Math.abs(x - startX) < Style.space(5)) return
+        moving = true
+        if (x < table.nameWidth || x > table.width - table.gap)
+          table.scrollBy(x < table.nameWidth ? -table.gap : table.gap)
+        table.insertion = table.dropIndex(x)
+      }
+      onCanceled: table.insertion = -1
+      onReleased: event => {
+        if (moving) {
+          const from = table.fields.indexOf(cell.field)
+          const to = table.insertion - (table.insertion > from ? 1 : 0)
+          table.insertion = -1
+          if (to !== from) table.prefs.change(cell.field, to - from)
+        } else if (event.button === Qt.RightButton) {
+          chooser.point = mapToItem(table,event.x,event.y)
+          chooser.visible = true
+          chooser.forceActiveFocus()
+        } else if (containsMouse) table.sortBy(cell.field)
+      }
+    }
+    MouseArea {
+      visible: cell.header && cell.field !== "name"
+      anchors.right: parent.right
+      height: parent.height
+      width: table.gap
+      cursorShape: Qt.SizeHorCursor
+      preventStealing: true
+      property real origin
+      onPressed: event => origin = mapToItem(table,event.x,0).x - cell.width
+      onPositionChanged: event => {
+        if (pressed) table.prefs.resize(cell.field,mapToItem(table,event.x,0).x - origin - cell.width)
+      }
+      Rectangle {
+        anchors.right: parent.right
+        width: 1; height: parent.height
+        color: Qt.alpha(Commons.Color.popups.text,0.25)
+      }
     }
   }
-  component Columns: Row {
+  component Columns: Item {
     id: columns
     property bool header: false
     property var task: null
@@ -213,7 +267,8 @@ FocusScope {
     width: parent.width - table.gap
     Cell {
       id: identity
-      width: Math.max(0, columns.width - table.fields.reduce((sum,k) => sum + table.prefs.widthFor(k),0))
+      width: table.nameWidth
+      header: columns.header
       field: "name"
       title: table.strings.t(table.appsOnly ? "apps" : "name")
       readonly property var row: columns.task
@@ -248,26 +303,44 @@ FocusScope {
         }
       }
     }
-    Repeater {
-      model: table.fields
-      Cell {
-        required property string modelData
-        field: modelData
-        width: table.prefs.widthFor(field)
-        title: table.prefs.title(table.strings,field)
-        numeric: !["user","state"].includes(field)
-        readonly property var raw: columns.task?.[field]
-        value: {
-          if (raw == null || raw === "") return "—"
-          if (field === "state") return table.strings.t(table.stateKeys[raw] || "unknown",raw)
-          if (["cpu","gpu"].includes(field)) return Format.percent(I18n.formatNumber,raw)
-          if (["rss","vram"].includes(field)) return Format.size(I18n.formatNumber,raw)
-          if (["io","rx","tx"].includes(field)) return Format.rate(I18n.formatNumber,raw)
-          if (field === "age") return Format.duration(I18n.formatNumber,raw)
-          return String(raw)
+    Item {
+      x: table.nameWidth
+      width: table.viewport
+      height: parent.height
+      clip: true
+      Row {
+        x: -table.offset
+        Repeater {
+          model: table.fields
+          Cell {
+            header: columns.header
+            required property string modelData
+            field: modelData
+            width: table.prefs.widthFor(field)
+            title: table.prefs.title(table.strings,field)
+            numeric: !["user","state","command"].includes(field)
+            readonly property var raw: columns.task?.group && ["command","pid","state","parent","nice"].includes(field)
+              ? null : columns.task?.[field]
+            value: {
+              if (raw == null || raw === "") return "—"
+              if (field === "state") return table.strings.t(table.stateKeys[raw] || "unknown",raw)
+              if (["cpu","gpu"].includes(field)) return Format.percent(I18n.formatNumber,raw)
+              if (["rss","vram"].includes(field)) return Format.size(I18n.formatNumber,raw)
+              if (["io","rx","tx"].includes(field)) return Format.rate(I18n.formatNumber,raw)
+              if (field === "age") return Format.duration(I18n.formatNumber,raw)
+              return String(raw)
+            }
+            fraction: field === "rss" ? (raw || 0) / (table.sourceFeed.frame?.ram || 1)
+              : ["gpu","cpu"].includes(field) ? (raw || 0) / 100 : 0
+          }
         }
-        fraction: field === "rss" ? (raw || 0) / (table.sourceFeed.frame?.ram || 1)
-          : ["gpu","cpu"].includes(field) ? (raw || 0) / 100 : 0
+      }
+      Rectangle {
+        visible: columns.header && table.insertion >= 0
+        x: table.fields.slice(0,table.insertion).reduce((sum,k) => sum + table.prefs.widthFor(k),0) - table.offset - 1
+        height: parent.height
+        width: 2
+        color: Commons.Color.accent
       }
     }
   }
@@ -322,6 +395,7 @@ FocusScope {
       }
     }
     Rectangle {
+      id: headings
       Layout.fillWidth: true
       implicitHeight: table.lineHeight
       color: Util.alpha(Commons.Color.popups.text, 0.06)
@@ -398,6 +472,17 @@ FocusScope {
         }
       }
     }
+    Controls.ScrollBar {
+      id: scroll
+      Layout.fillWidth: true
+      Layout.leftMargin: table.nameWidth
+      Layout.rightMargin: table.gap
+      orientation: Qt.Horizontal
+      active: true
+      visible: size < 1
+      size: Math.min(1,table.viewport / Math.max(1,table.dataWidth))
+      onSizeChanged: if (position > 1 - size) position = 1 - size
+    }
     PanelSeparator { Layout.fillWidth: true }
     RowLayout {
       Layout.fillWidth: true
@@ -450,6 +535,73 @@ FocusScope {
     }
   }
 
+  MouseArea {
+    x: headings.x; y: headings.y
+    width: headings.width
+    height: list.mapToItem(table,0,list.height).y - y
+    acceptedButtons: Qt.NoButton
+    enabled: !table.pending && !table.contextOpen
+    onWheel: event => {
+      const delta = event.pixelDelta.x || event.pixelDelta.y ? event.pixelDelta : event.angleDelta
+      event.accepted = scroll.visible && (!!delta.x || !!(event.modifiers & Qt.ShiftModifier))
+      if (event.accepted) table.scrollBy(-(delta.x || delta.y))
+    }
+  }
+  FocusScope {
+    id: chooser
+    property point point
+    anchors.fill: parent
+    visible: false
+    onActiveFocusChanged: if (!activeFocus && visible) visible = false
+    onVisibleChanged: if (!visible && table.visible) search.forceActiveFocus()
+    Keys.onEscapePressed: visible = false
+    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onClicked: chooser.visible = false }
+    Rectangle {
+      x: Math.max(0, Math.min(chooser.point.x, parent.width - width))
+      y: Math.max(0, Math.min(chooser.point.y, parent.height - height))
+      width: Math.min(parent.width,Style.space(370))
+      height: Math.min(parent.height,choices.implicitHeight + 2 * table.gap)
+      color: Commons.Color.popups.background
+      radius: Style.cornerRadius
+      border.color: Commons.Color.accent
+      Flickable {
+        anchors.fill: parent
+        anchors.margins: table.gap
+        clip: true
+        contentHeight: choices.implicitHeight
+        boundsBehavior: Flickable.StopAtBounds
+        Controls.ScrollBar.vertical: Controls.ScrollBar { width: Style.space(4) }
+        GridLayout {
+          id: choices
+          width: parent.width
+          columns: 2
+          Label { Layout.columnSpan: 2; text: table.strings.t("columns"); font.bold: true }
+          Repeater {
+            model: table.prefs.fields
+            Control {
+              required property string modelData
+              readonly property bool chosen: table.fields.includes(modelData)
+              Layout.fillWidth: true
+              Layout.preferredWidth: 1
+              leftAlign: true
+              iconText: chosen ? "󰄲" : "󰄱"
+              iconColor: chosen ? Commons.Color.accent : Commons.Color.popups.text
+              text: table.prefs.title(table.strings,modelData)
+              onClicked: {
+                table.prefs.change(modelData,0)
+                if (chosen) scroll.position = 0
+              }
+            }
+          }
+          Control {
+            Layout.columnSpan: 2
+            text: table.strings.t("resetColumns")
+            onClicked: { table.prefs.resetColumns(); scroll.position = 0 }
+          }
+        }
+      }
+    }
+  }
   FocusScope {
     id: menu
     property point point
@@ -479,6 +631,20 @@ FocusScope {
           id: actions
           width: parent.width
           Label { Layout.fillWidth: true; text: table.selected?.name || ""; font.bold: true }
+          TextEdit {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            visible: !!text
+            text: menu.visible && table.fields.includes("command") && !table.selected?.group
+              ? table.selected?.command || "" : ""
+            textFormat: TextEdit.PlainText
+            readOnly: true
+            selectByMouse: true
+            wrapMode: TextEdit.Wrap
+            color: Commons.Color.popups.text
+            font.family: Style.font.family
+            font.pixelSize: Style.font.bodySmall
+          }
           PanelSeparator { Layout.fillWidth: true }
           Repeater {
             model: menu.visible ? table.selected?.windows || [] : []

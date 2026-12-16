@@ -239,6 +239,16 @@ def drive(name, values, old, elapsed):
     return result
 
 
+def command_line(pid):
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as source:
+            raw = source.read(4097)
+    except OSError:
+        return None
+    args = raw[:4096].rstrip(b"\0").replace(b"\0", b" ").decode(errors="replace")
+    return "".join(c if c.isprintable() else "?" for c in args) + ("…" if len(raw) > 4096 else "")
+
+
 def process_io(pid):
     try:
         lines = read(f"/proc/{pid}/io").splitlines()
@@ -264,7 +274,7 @@ def parse_stat(raw):
         return None
     return {"pid": int(pid), "name": clean(name), "state": chr(fields[0][0]),
             "parent": int(fields[1]), "ticks": int(fields[11]) + int(fields[12]),
-            "threads": int(fields[17]), "start": int(fields[19]), "rss": int(fields[21]) * PAGE}
+            "nice": int(fields[16]), "threads": int(fields[17]), "start": int(fields[19]), "rss": int(fields[21]) * PAGE}
 
 
 def process(pid):
@@ -388,6 +398,8 @@ class Sampler:
                 result["limited"] = True
                 break
             pid, uid = row["pid"], row["uid"]
+            if "command" in columns:
+                row["command"] = command_line(pid)
             old = self.rows.get(pid)
             cpu = None
             io[pid] = process_io(pid) if uid == UID else None

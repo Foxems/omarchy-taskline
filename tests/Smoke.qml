@@ -66,6 +66,7 @@ ShellRoot {
     property bool captured: false
     property bool firstFrame: true
     property int shortcutStep: 0
+    property int columnStep: 0
     property int frozenCount: 0
     property var frozenFrame: null
     onTriggered: {
@@ -150,15 +151,73 @@ ShellRoot {
         case 9:
           table.prefs.apps = false
           table.sourceFeed.frame = {ram: 1024, rows: [
-            {name:"<b>test</b>", pid:22, start:17, user:"a", state:"R", cpu:25, rss:20, allowed:true, threads:1, age:2, parent:1}
+            {name:"<b>test</b>", command:"demo --flag <b>test</b>", pid:22, start:17, user:"a", state:"R", cpu:25, rss:20, allowed:true, threads:1, age:2, parent:1}
           ]}
           break
-        case 10:
+        case 10: {
+          const header = key => find(table,item => item.header === true && item.field === key)
+          const cpu = header("cpu")
+          if (columnStep++ === 0) {
+            events.mouseClick(cpu,12,12,Qt.RightButton,0,0)
+            check(table.contextOpen && manager.section === "processes","header chooser")
+            step--
+            return
+          }
+          if (columnStep === 2) {
+            const command = find(table,item => item.modelData === "command" && item.chosen === false)
+            events.mouseClick(command,12,12,Qt.LeftButton,0,0)
+            check(table.fields[0] === "command" && table.contextOpen,"add command line")
+            events.keyClick(Qt.Key_Escape,0,0)
+            step--
+            return
+          }
+          if (columnStep === 3) {
+            const cmd = header("command")
+            check(find(table,item => item.field === "command" && item.text === "demo --flag <b>test</b>"
+              && item.textFormat === Text.PlainText),"command rendered literally")
+            events.mouseWheel(cmd,12,12,Qt.NoButton,Qt.ShiftModifier,0,-120,0)
+            check(table.offset > 0,"horizontal scroll")
+            events.mouseWheel(table,20,cmd.mapToItem(table,0,12).y + table.lineHeight + table.gap,Qt.NoButton,Qt.ShiftModifier,0,120,0)
+            check(table.offset === 0,"scroll back over rows")
+            events.mouseClick(cmd,12,12,Qt.RightButton,0,0)
+            step--
+            return
+          }
+          if (columnStep === 4) {
+            const reset = find(table,item => item.text === catalog.t("resetColumns"))
+            events.mouseClick(reset,12,12,Qt.LeftButton,0,0)
+            check(table.prefs.order === table.prefs.defaults && table.sourceFeed.paused,"reset columns only")
+            events.keyClick(Qt.Key_Escape,0,0)
+            step--
+            return
+          }
+          if (columnStep === 5) {
+            const edge = cpu.width - 2
+            events.mousePress(cpu,edge,12,Qt.LeftButton,0,0)
+            events.mouseMove(cpu,edge+18,12,0,Qt.LeftButton,0)
+            events.mouseRelease(cpu,edge+18,12,Qt.LeftButton,0,0)
+            check(table.prefs.widths.cpu > 90,"resize header edge")
+            step--
+            return
+          }
+          if (columnStep === 6) {
+            const target = cpu.width + header("rss").width * 0.7
+            events.mousePress(cpu,12,12,Qt.LeftButton,0,0)
+            events.mouseMove(cpu,target,12,0,Qt.LeftButton,0)
+            events.mouseRelease(cpu,target,12,Qt.LeftButton,0,0)
+            check(table.fields[1] === "cpu" && table.sortKey === "cpu" && table.descending,"drag without sorting")
+            table.prefs.resetColumns()
+            step--
+            return
+          }
+          events.mouseClick(cpu,12,12,Qt.LeftButton,0,0)
+          check(!table.descending,"click still sorts")
           const cell = find(manager, item => item.text === "<b>test</b>" && item.textFormat === Text.PlainText)
           check(cell, "plain process name")
           events.mouseClick(cell,12,12,Qt.RightButton,Qt.NoModifier,0)
           check(table.contextOpen && table.selected?.pid === 22,"right click selects the intended row")
           break
+        }
         case 11:
           win.render("context")
           break

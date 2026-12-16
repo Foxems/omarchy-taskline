@@ -42,7 +42,11 @@ Run `omarchy plugin disable foxems.taskline` to take Taskline off the bar withou
 
 Type a name, PID, window title or user. **Apps** groups windows and their workers; click a group to expand it. **This workspace** filters to windows on your current Hyprland workspace. **Mine only** hides other users' processes. Right-click a row to switch to a window, copy a process ID or see available actions. Click a column heading to sort, or **Pause** to keep rows still. Use the arrow keys to select a row, `Ctrl+F` to search and `Esc` to go back.
 
-Open [**Settings**](assets/settings.webp) or right-click a column heading. Toggle icons, change refresh speed or click a column to add or remove it. Use the arrows to move columns and `+` / `−` to resize them. The first columns that fit are shown. **Reset settings** restores the defaults. Preferences live in `$XDG_CONFIG_HOME/foxems.taskline.ini` (normally `~/.config/foxems.taskline.ini`) and remain after uninstall.
+Right-click any column heading to show or hide columns, or **Reset columns** to restore the default layout and sort. Drag headings to reorder and their right edges to resize. Use **Shift + scroll** or the horizontal scrollbar to see more columns. The name stays pinned. In **Apps**, expand a group to see individual PIDs, states, nice values and commands.
+
+[**Settings**](assets/settings.webp) also offers arrows to move columns and `+` / `−` to resize them. **Reset settings** restores all defaults. Preferences live in `$XDG_CONFIG_HOME/foxems.taskline.ini` (normally `~/.config/foxems.taskline.ini`) and remain after uninstall.
+
+**Owner** shows the process user. **Command Line** is off by default. When enabled, it reads up to 4 KiB of arguments per process from Linux procfs. Arguments can contain sensitive information and may differ from the original launch command. Unavailable values show a dash.
 
 Select a process to see its parent PID, thread count and age. **End task** sends `SIGTERM`. If the process won't exit, **Force quit** sends `SIGKILL` and can lose unsaved work. Both ask first and target one process, not its children. Taskline rechecks the process identity and signals it through a Linux PID file descriptor. Other users' processes and core session processes such as Hyprland are read-only.
 
@@ -96,7 +100,7 @@ Select a page or use `Ctrl+1` through `Ctrl+6`. `Ctrl+1` returns to Processes. C
 - Optional **GPU** and **VRAM** columns read accessible DRM clients from `/proc` for your user. GPU estimates activity from the busiest reported engine per client, not the whole card. Shared client IDs count once. Driver support varies.
 - Optional **Download** and **Upload** columns estimate live TCP rates from changes in received and acknowledged bytes. Only connections with a single visible owner that survive two samples count. Short transfers, UDP and QUIC are not included. These rates can include local traffic. A dash means no measurement.
 
-Taskline samples locally every two seconds by default. Only Processes scans PIDs, up to 8,192. Extra GPU and TCP work runs only for visible columns. Startup and Services use a separate one-shot helper on entry, refresh or action. Closing the panel or returning to Switchboard stops sampling. Taskline does not log readings, command lines or window titles.
+Taskline samples locally every two seconds by default. Only Processes scans PIDs, up to 8,192. Extra GPU and TCP work runs only for enabled columns. Startup and Services use a separate one-shot helper on entry, refresh or action. Closing the panel or returning to Switchboard stops sampling. Taskline does not log readings, command lines or window titles.
 
 ## Checks
 

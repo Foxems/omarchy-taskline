@@ -7,6 +7,20 @@ import taskline as t
 
 
 class SamplerTest(unittest.TestCase):
+    def test_optional_command_line(self):
+        sampler = t.Sampler(True)
+        with patch.object(t.os, "listdir", return_value=[str(os.getpid())]), \
+                patch.object(t, "command_line", return_value="demo --test") as command:
+            row = sampler.sample()["rows"][0]
+            command.assert_not_called()
+            self.assertEqual(row["nice"], os.getpriority(os.PRIO_PROCESS, 0))
+            self.assertEqual(row["parent"], os.getppid())
+            self.assertEqual(sampler.sample(columns=["command"])["rows"][0]["command"], "demo --test")
+        with patch("builtins.open", side_effect=PermissionError):
+            self.assertIsNone(t.command_line(1))
+        with patch("builtins.open", unittest.mock.mock_open(read_data=b"demo\0--flag\0a\nb\0")):
+            self.assertEqual(t.command_line(1), "demo --flag a?b")
+
     def test_comm_is_not_a_column(self):
         raw = b"234 (<b>) \nx) S 12 0 0 0 0 0 0 0 0 0 20 4 0 0 0 0 7 0 321 0 44"
         row = t.parse_stat(raw)

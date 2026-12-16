@@ -27,23 +27,27 @@ QtObject {
     property string sizes: "{}"
   }
   readonly property string defaults: "cpu,rss,workspace,pid,io"
-  readonly property var fields: ["cpu","rss","workspace","pid","io","user","state","threads","age","gpu","vram","rx","tx"]
+  readonly property var fields: ["cpu","rss","workspace","pid","io","user","command","parent","nice","state","threads","age","gpu","vram","rx","tx"]
   readonly property var labels: ({rss:"memory",io:"diskIO",pid:"PID",vram:"VRAM",rx:"receive",tx:"send"})
   readonly property var columns: order.split(",").filter((k,i,a) => fields.includes(k) && a.indexOf(k) === i)
   readonly property var widths: {
     try { return JSON.parse(sizes) || {} } catch (_) { return {} }
   }
   function title(strings, key) {
+    if (key === "parent") return "PPID"
     if (key === "pid" || key === "vram") return labels[key]
     return strings.t(labels[key] || key)
   }
   function widthFor(key) {
-    const normal = ({cpu:90, gpu:90, pid:80, threads:90, workspace:116})[key] || 116
-    return Style.space(Math.max(64, Math.min(240, Number(widths[key]) || normal)))
+    const normal = ({cpu:90, gpu:90, pid:80, threads:90, command:360, parent:90, nice:80})[key] || 116
+    return Style.space(bounded(key, Number(widths[key]) || normal))
+  }
+  function bounded(key, width) {
+    return Math.max(64, Math.min(key === "command" ? 1600 : 480, width))
   }
   function resize(key, delta) {
     const next = Math.round((widthFor(key) + delta) / Style.space(100) * 100)
-    sizes = JSON.stringify(Object.assign({}, widths, {[key]:Math.max(64, Math.min(240, next))}))
+    sizes = JSON.stringify(Object.assign({}, widths, {[key]:bounded(key, next)}))
   }
   function change(key, direction) {
     const items = columns.slice()
@@ -53,13 +57,16 @@ QtObject {
     else if (direction) items.splice(index + direction,0,key)
     order = items.join(",")
   }
-  function reset() {
+  function resetColumns() {
     order = defaults
     sizes = "{}"
-    icons = true
-    apps = mine = false
     sort = "cpu"
     descending = true
+  }
+  function reset() {
+    resetColumns()
+    icons = true
+    apps = mine = false
     seconds = 60
     interval = 2
   }
