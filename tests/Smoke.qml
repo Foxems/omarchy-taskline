@@ -216,6 +216,8 @@ ShellRoot {
           }
           if (columnStep === 5) {
             const edge = cpu.width - 2
+            events.mouseClick(cpu,edge,12,Qt.LeftButton,0,0)
+            check(table.pinnedNameWidth === -1 && table.prefs.sizes === "{}","resize handle click does not pin")
             const nameBefore = table.nameWidth
             const cpuRightBefore = cpu.mapToItem(table,cpu.width,0).x
             events.mousePress(cpu,edge,12,Qt.LeftButton,0,0)
@@ -245,8 +247,16 @@ ShellRoot {
             events.mouseMove(cpu,target,12,0,Qt.LeftButton,0)
             events.mouseRelease(cpu,target,12,Qt.LeftButton,0,0)
             check(table.fields[1] === "cpu" && table.sortKey === "cpu" && table.descending,"drag without sorting")
+            step--
+            return
+          }
+          if (columnStep === 8) {
+            const edge = cpu.width - 2
+            events.mousePress(cpu,edge,12,Qt.LeftButton,0,0)
+            events.mouseMove(cpu,edge+12,12,0,Qt.LeftButton,0)
+            events.mouseRelease(cpu,edge+12,12,Qt.LeftButton,0,0)
             table.sortBy("pid")
-            check(table.prefs.widths.cpu > 90 && table.sortKey === "pid" && !table.descending,"changed column state before reset")
+            check(table.prefs.widths.cpu > 90 && table.pinnedNameWidth >= 0 && table.sortKey === "pid" && !table.descending,"changed column state before reset")
             table.prefs.resetColumns()
             check(table.prefs.order === table.prefs.defaults && table.prefs.sizes === "{}"
               && table.prefs.sort === "cpu" && table.prefs.descending && table.pinnedNameWidth === -1,"reset restores column defaults")

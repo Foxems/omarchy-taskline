@@ -51,7 +51,7 @@ FocusScope {
     const next = Math.max(0, Math.min(maxOffset, value))
     scrollOffset = next
     syncingScroll = true
-    scroll.position = dataWidth > 0 ? Math.min(maxOffset / dataWidth, next / dataWidth) : 0
+    scroll.position = dataWidth > 0 ? next / dataWidth : 0
     syncingScroll = false
   }
   function scrollBy(delta) {
@@ -282,11 +282,14 @@ FocusScope {
       preventStealing: true
       property real origin
       onPressed: event => {
-        table.pinnedNameWidth = table.nameWidth
         origin = mapToItem(table,event.x,0).x - cell.width
       }
       onPositionChanged: event => {
-        if (pressed) table.prefs.resize(cell.field,mapToItem(table,event.x,0).x - origin - cell.width)
+        if (!pressed) return
+        const delta = mapToItem(table,event.x,0).x - origin - cell.width
+        if (!delta) return
+        if (table.pinnedNameWidth < 0) table.pinnedNameWidth = table.nameWidth
+        table.prefs.resize(cell.field, delta)
       }
       Rectangle {
         anchors.right: parent.right
