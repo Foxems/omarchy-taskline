@@ -87,10 +87,8 @@ Item {
           }
           if (feed.resetPending) {
             feed.resetPending = false
-            if (!feed.paused) {
-              feed.request({reset:true})
-              return
-            }
+            feed.request({reset:true})
+            return
           }
           if (feed.paused && feed.frame) return
           if (feed.full && !feed.paused) feed.remember(next)

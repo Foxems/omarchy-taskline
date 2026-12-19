@@ -21,8 +21,7 @@ FocusScope {
   property string message: ""
   property bool partial: false
   property bool loaded: false
-  property bool mutating: false
-  readonly property bool changing: mutating
+  property bool changing: false
   readonly property string mode: startup ? "startup" : system ? "system" : "services"
   readonly property bool tight: width < Style.space(510) || height < Style.space(350)
   readonly property var filtered: {
@@ -31,13 +30,16 @@ FocusScope {
       && (r.name + " " + r.source).toLowerCase().includes(term))
   }
   function refresh(request = {}) {
-    if (worker.running || mutating) return
+    if (worker.running || changing) return
     loaded = false
     message = ""
-    mutating = !!request.action
-    worker.command = ["python3","-I","-B","-S",
+    partial = false
+    changing = !!request.action
+    const command = ["python3","-I","-B","-S",
       decodeURIComponent(String(Qt.resolvedUrl("Manager.py")).replace(/^file:\/\//,"")),
       mode, JSON.stringify(request)]
+    // Detach confirmed mutations so Quickshell SIGKILL on unload cannot interrupt Manager.py.
+    worker.command = changing ? ["/usr/bin/setsid","--fork","--wait"].concat(command) : command
     worker.running = true
   }
   function ask(row,action) {
@@ -71,9 +73,9 @@ FocusScope {
         manager.loaded = true
       }
     }
-    onRunningChanged: if (!running) manager.mutating = false
+    onRunningChanged: if (!running) manager.changing = false
     onExited: code => {
-      manager.mutating = false
+      manager.changing = false
       if (code) {
         manager.message = "manageError"
         manager.loaded = true

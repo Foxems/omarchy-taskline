@@ -109,6 +109,7 @@ omarchy plugin validate .
 python3 -B -m unittest discover -s tests
 python3 tests/smoke.py
 TEST_LANGUAGE=cs python3 tests/smoke.py
+python3 tests/shortcut_unload.py
 ```
 
 Part of [Omarchy Plugins](https://github.com/Foxems/omarchy-plugins) by Foxems. The device label/value layout in `Performance.qml` adapts `InfoPair` from [Omarchy's power panel](https://github.com/omacom/omarchy/tree/quattro/shell/plugins/panels/power). [MIT license](LICENSE).

@@ -2,7 +2,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import Shortcut as shortcut
 
@@ -41,3 +41,31 @@ class ShortcutTests(unittest.TestCase):
         self.hypr.side_effect = ["", "ok", "config error", "ok", ""]
         self.assertEqual(shortcut.handle(self.path, "enable"), "shortcutRollback")
         self.assertEqual(self.path.read_bytes(), self.original)
+
+    def test_shadowed_block_reports_shadowed_and_allows_removal(self):
+        shadowed = self.original + shortcut.BLOCK
+        self.path.write_bytes(shadowed)
+        self.binding.return_value = "Custom"
+        self.assertEqual(shortcut.handle(self.path, "status"), "shortcutShadowed")
+        self.assertEqual(shortcut.handle(self.path, "enable"), "shortcutShadowed")
+        self.assertEqual(self.path.read_bytes(), shadowed)
+        self.assertEqual(shortcut.handle(self.path, "disable"), "off")
+        self.assertEqual(self.path.read_bytes(), self.original)
+
+    def test_failed_temp_write_cleans_up_temp_file(self):
+        real_ntf = tempfile.NamedTemporaryFile
+
+        def failing_ntf(**kw):
+            real = real_ntf(**kw)
+            writer = MagicMock()
+            writer.name = real.name
+            writer.__enter__.return_value = writer
+            writer.__exit__.side_effect = real.__exit__
+            writer.write.side_effect = OSError("disk full")
+            return writer
+
+        with patch.object(shortcut.tempfile, "NamedTemporaryFile", side_effect=failing_ntf):
+            with self.assertRaises(OSError):
+                shortcut.replace(self.path, self.original, self.original + b"\n-- new\n")
+        self.assertEqual(self.path.read_bytes(), self.original)
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])

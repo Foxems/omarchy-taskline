@@ -27,9 +27,10 @@ def binding():
 
 
 def replace(path, before, after):
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
-        tmp.write(after)
+    tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
     try:
+        with tmp:
+            tmp.write(after)
         if path.is_symlink() or path.read_bytes() != before:
             raise ValueError("bindings changed")
         os.chmod(tmp.name, stat.S_IMODE(path.stat().st_mode) & 0o777)
@@ -56,6 +57,8 @@ def handle(path, action):
     if not enabled and binding() != "Activity":
         return "shortcutConflict"
     if action == "status" or enabled == (action == "enable"):
+        if enabled and binding() != "Taskline":
+            return "shortcutShadowed"
         return "on" if enabled else "off"
     if hypr("configerrors"):
         return "shortcutInvalid"
