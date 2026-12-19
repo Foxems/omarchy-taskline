@@ -19,14 +19,17 @@ FocusScope {
   readonly property int gap: Style.space(dense ? 10 : 14)
   readonly property bool hasBattery: !!dataNow?.batteries?.length
   readonly property bool managing: section === "startup" || section === "services"
-  readonly property bool confirming: !!list.item?.pending || !!management.item?.pending || !!options.item?.changing
+  readonly property bool confirming: !!list.item?.pending || !!management.item?.pending || !!management.item?.changing || !!options.item?.changing
   readonly property var navigation: [
     ["processes", "󰉹"], ["cpu", "󰻠"], ["memory", "󰍛"],
     ["gpu", "󰢮"], ["disk", "󰋊"], ["network", "󰈀"]
   ].concat(hasBattery ? [["battery","󰁹"]] : [], compact ? utilities.slice(0,hasBattery ? 3 : 2) : [])
   readonly property var utilities: [["startup","󰐊"],["services","󰒓"],["settings","󰢻"]]
   function tint(key) { return Format.metric(key, Commons.Color.popups.background, Commons.Color.accent) }
-  onHasBatteryChanged: if (section === "battery" && !hasBattery) go("processes")
+  onHasBatteryChanged: if (!hasBattery) {
+    if (previous === "battery") previous = "processes"
+    if (section === "battery") go("processes")
+  }
   readonly property var gpu: dataNow?.gpus?.[gpuIndex] || dataNow?.gpus?.[0]
   property int gpuIndex: 0
   implicitWidth: Style.space(1026)
@@ -40,6 +43,7 @@ FocusScope {
   Feed { id: feed; full: true; preferences: prefs; columns: list.item?.fields || [] }
 
   function openSearch(text) {
+    if (confirming || feed.failed) return
     const term = text.trim().slice(0,128)
     const key = term.toLowerCase() === "ram" ? "memory" : term.toLowerCase()
     const tab = navigation.concat(utilities).find(tab => tab[0] === key || strings.t(tab[0]).toLowerCase() === key)

@@ -43,11 +43,13 @@ Item {
   }
   function act(row, action) {
     if (failed || waiting || !row?.allowed) return
-    request({pid: row.pid, start: row.start, name: row.name, action, reset: true})
+    request({pid: row.pid, start: row.start, name: row.name, action})
   }
   onPausedChanged: {
-    if (paused) refresh.stop()
-    else if (frame && !failed) {
+    if (paused) {
+      refresh.stop()
+      resetPending = false
+    } else if (frame && !failed) {
       points = []
       if (waiting) resetPending = true
       else request({reset: true})
@@ -85,10 +87,12 @@ Item {
           }
           if (feed.resetPending) {
             feed.resetPending = false
-            feed.request({reset:true})
-            return
+            if (!feed.paused) {
+              feed.request({reset:true})
+              return
+            }
           }
-          if (feed.paused && feed.frame && !next.status) return
+          if (feed.paused && feed.frame) return
           if (feed.full && !feed.paused) feed.remember(next)
           if (next.page !== feed.page && !feed.paused) {
             feed.request({})

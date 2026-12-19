@@ -21,6 +21,8 @@ FocusScope {
   property string message: ""
   property bool partial: false
   property bool loaded: false
+  property bool mutating: false
+  readonly property bool changing: mutating
   readonly property string mode: startup ? "startup" : system ? "system" : "services"
   readonly property bool tight: width < Style.space(510) || height < Style.space(350)
   readonly property var filtered: {
@@ -29,9 +31,10 @@ FocusScope {
       && (r.name + " " + r.source).toLowerCase().includes(term))
   }
   function refresh(request = {}) {
-    if (worker.running) return
+    if (worker.running || mutating) return
     loaded = false
     message = ""
+    mutating = !!request.action
     worker.command = ["python3","-I","-B","-S",
       decodeURIComponent(String(Qt.resolvedUrl("Manager.py")).replace(/^file:\/\//,"")),
       mode, JSON.stringify(request)]
@@ -50,6 +53,7 @@ FocusScope {
   }
   Keys.onEscapePressed: event => {
     if (pending) finish(false)
+    else if (changing) return
     else if (search.text) search.clear()
     else event.accepted = false
   }
@@ -67,7 +71,9 @@ FocusScope {
         manager.loaded = true
       }
     }
+    onRunningChanged: if (!running) manager.mutating = false
     onExited: code => {
+      manager.mutating = false
       if (code) {
         manager.message = "manageError"
         manager.loaded = true
@@ -145,9 +151,8 @@ FocusScope {
       wrapMode: Text.WordWrap
       color: Commons.Color.accent
       text: worker.running ? manager.strings.t("loading")
-        : manager.message ? manager.strings.t(manager.message)
-        : manager.partial ? manager.strings.t("partial")
-        : ""
+        : [manager.message ? manager.strings.t(manager.message) : "",
+           manager.partial ? manager.strings.t("partial") : ""].filter(Boolean).join(" ")
     }
     ColumnLayout {
       visible: manager.loaded && !list.count && !manager.message && !manager.partial
