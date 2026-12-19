@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -51,3 +52,60 @@ class ManagerTest(unittest.TestCase):
         self.assertFalse(any(c.args[0] in ("stop", "enable") for c in self.ctl.call_args_list))
         m.handle("services", request)
         self.ctl.assert_any_call("stop", "--", "demo.service")
+
+    def test_empty_xdg_current_desktop_segments_are_ignored(self):
+        autostart = self.system / "autostart"
+        autostart.mkdir(parents=True)
+        entries = {
+            "plain.desktop": "[Desktop Entry]\nType=Application\nExec=plain\nName=Plain\n",
+            "hypr.desktop": "[Desktop Entry]\nType=Application\nExec=hypr\nName=Hypr\nOnlyShowIn=Hyprland;\n",
+            "noxfce.desktop": "[Desktop Entry]\nType=Application\nExec=noxfce\nName=NoXfce\nNotShowIn=XFCE;\n",
+            "nohypr.desktop": "[Desktop Entry]\nType=Application\nExec=nohypr\nName=NoHypr\nNotShowIn=Hyprland;\n",
+            "kde.desktop": "[Desktop Entry]\nType=Application\nExec=kde\nName=Kde\nOnlyShowIn=KDE;\nNotShowIn=XFCE\n",
+        }
+        for name, text in entries.items():
+            (autostart / name).write_text(text)
+
+        for value in (":Hyprland:", "Hyprland::GNOME", ":"):
+            with self.subTest(XDG_CURRENT_DESKTOP=value):
+                with patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": value}):
+                    ids = {row["id"] for row in m.load("startup")["rows"]}
+                self.assertEqual(ids, {"xdg:plain.desktop", "xdg:hypr.desktop", "xdg:noxfce.desktop"})
+
+    def test_temp_file_is_cleaned_when_write_or_close_fails(self):
+        path = self.user / "hypr/autostart.lua"
+        path.parent.mkdir(parents=True)
+        data = 'o.launch_on_start("demo")\n'
+        path.write_text(data)
+        row, = m.load("startup")["rows"]
+        real_ntf = tempfile.NamedTemporaryFile
+
+        for stage in ("write", "close"):
+            with self.subTest(stage=stage):
+                def failing_ntf(*args, **kwargs):
+                    real = real_ntf(*args, **kwargs)
+
+                    class Wrapper:
+                        name = real.name
+
+                        def __enter__(self):
+                            real.__enter__()
+                            return self
+
+                        def write(self, payload):
+                            if stage == "write":
+                                raise OSError("write failed")
+                            return real.write(payload)
+
+                        def __exit__(self, exc_type, exc, tb):
+                            real.__exit__(exc_type, exc, tb)
+                            if stage == "close":
+                                raise OSError("close failed")
+
+                    return Wrapper()
+
+                with patch.object(m.tempfile, "NamedTemporaryFile", side_effect=failing_ntf):
+                    with self.assertRaises(OSError):
+                        m.handle("startup", dict(row, action="disable"))
+                self.assertEqual(list(path.parent.iterdir()), [path])
+                self.assertEqual(path.read_text(), data)

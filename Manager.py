@@ -72,7 +72,7 @@ def desktop_entries():
                 entry = parser["Desktop Entry"]
                 if entry.get("Type") != "Application" or not entry.get("Exec"):
                     continue
-                desktops = set((os.environ.get("XDG_CURRENT_DESKTOP") or "Hyprland").split(":"))
+                desktops = {d for d in os.environ.get("XDG_CURRENT_DESKTOP", "").split(":") if d} or {"Hyprland"}
                 if entry.get("OnlyShowIn") and not desktops.intersection(entry["OnlyShowIn"].split(";")):
                     continue
                 if desktops.intersection(entry.get("NotShowIn", "").split(";")):
@@ -131,9 +131,10 @@ def change_file(row, enable):
     if signature(raw) != row["version"] or path.is_symlink() or original.is_symlink():
         raise ValueError("entry changed")
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
-        tmp.write("".join(updated).encode())
+    tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
     try:
+        with tmp:
+            tmp.write("".join(updated).encode())
         if path == original:
             if path.is_symlink() or content(path) != raw:
                 raise ValueError("entry changed")
