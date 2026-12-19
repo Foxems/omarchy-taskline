@@ -14,12 +14,23 @@ Canvas {
   readonly property color secondary: Commons.Color.popups.text
   // Rate counters need a baseline. Only measured points belong on the time axis.
   readonly property var points: samples.filter(p => p[field] != null)
+  readonly property real startTime: points.length ? points[0].time : 0
   readonly property real endTime: points.length ? points[points.length - 1].time : 0
-  readonly property real span: points.length > 1 ? endTime - points[0].time : 0
+  readonly property real span: points.length > 1 ? endTime - startTime : 0
   readonly property bool ready: span > 0
+  readonly property real padX: compact ? 1 : 2
+  readonly property real plotWidth: Math.max(0, width - padX * 2)
+  function xFor(time) {
+    return padX + (span > 0 ? plotWidth * (1 - (endTime - time) / span) : 0)
+  }
+  function timeAt(px) {
+    if (plotWidth <= 0) return endTime
+    const ratio = Math.max(0, Math.min(1, (px - padX) / plotWidth))
+    return endTime - span * (1 - ratio)
+  }
   readonly property var hovered: {
     if (!probe.hovered || !ready) return null
-    const t = endTime - span * (1 - probe.point.position.x / Math.max(1,width))
+    const t = timeAt(probe.point.position.x)
     return points.reduce((a,b) => Math.abs(a.time-t) < Math.abs(b.time-t) ? a : b)
   }
   HoverHandler { id: probe; enabled: !trace.compact }
@@ -28,7 +39,7 @@ Canvas {
     height: parent.height
     width: 1
     color: trace.secondary
-    x: trace.hovered ? (parent.width-1) * (1-(trace.endTime-trace.hovered.time)/trace.span) : 0
+    x: trace.hovered ? Math.max(0, Math.min(parent.width - width, trace.xFor(trace.hovered.time) - width / 2)) : 0
   }
   readonly property real ceiling: throughput ? Math.max(1, ...points.map(p => p[field])) : 100
   onWidthChanged: requestPaint()
@@ -75,31 +86,47 @@ Canvas {
     } else plot(ctx,field,ink)
   }
   function plot(ctx, key, tint) {
-    let first = -1, x = 0, y = 0
-    ctx.beginPath()
-    for (const sample of points) {
-      const value = sample[key]
-      if (value == null) continue
-      x = 1 + (width - 2) * (1 - (endTime - sample.time) / span)
-      const inset = compact ? 3 : 2
-      y = height - inset - (height - inset * 2) * Math.min(1, value / ceiling)
-      if (first < 0) {
-        first = x
-        ctx.moveTo(x, y)
-      } else ctx.lineTo(x, y)
+    let run = [], last = null
+    const inset = compact ? 3 : 2
+    function flush() {
+      if (run.length > 1) {
+        ctx.beginPath()
+        ctx.moveTo(run[0].x, run[0].y)
+        for (let i = 1; i < run.length; i++) ctx.lineTo(run[i].x, run[i].y)
+        ctx.strokeStyle = tint
+        ctx.lineWidth = compact ? 1.5 : 2
+        ctx.stroke()
+        ctx.lineTo(run[run.length - 1].x, height)
+        ctx.lineTo(run[0].x, height)
+        ctx.closePath()
+        ctx.fillStyle = Util.alpha(tint, split ? 0.07 : 0.16)
+        ctx.fill()
+      }
+      run = []
     }
-    if (first < 0) return
-    ctx.strokeStyle = tint
-    ctx.lineWidth = compact ? 1.5 : 2
-    ctx.stroke()
-    ctx.lineTo(x, height)
-    ctx.lineTo(first, height)
-    ctx.closePath()
-    ctx.fillStyle = Util.alpha(tint, split ? 0.07 : 0.16)
-    ctx.fill()
-    if (!compact) {
+    for (const sample of samples) {
+      if (sample.time < startTime || sample.time > endTime) continue
+      const value = sample[key]
+      if (value == null) {
+        flush()
+        continue
+      }
+      const point = {
+        x: xFor(sample.time),
+        y: height - inset - (height - inset * 2) * Math.min(1, value / ceiling)
+      }
+      run.push(point)
+      last = point
+    }
+    flush()
+    if (!compact && last && width > 0 && height > 0) {
+      const size = Math.min(4, width, height)
       ctx.fillStyle = tint
-      ctx.fillRect(x - 2, y - 2, 4, 4)
+      ctx.fillRect(
+        Math.max(0, Math.min(width - size, last.x - size / 2)),
+        Math.max(0, Math.min(height - size, last.y - size / 2)),
+        size, size
+      )
     }
   }
 }
