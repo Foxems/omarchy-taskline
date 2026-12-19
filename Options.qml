@@ -107,7 +107,7 @@ Flickable {
         Layout.minimumWidth: 0
         Layout.leftMargin: Style.space(6)
         visible: options.width >= Style.space(520)
-        text: "Taskline 0.3.2"
+        text: "Taskline 0.3.3"
         font.pixelSize: Style.font.bodySmall
         opacity: 0.65
       }

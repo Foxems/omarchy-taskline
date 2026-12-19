@@ -18,7 +18,7 @@
 
 ## Install
 
-Taskline **0.3.2** targets Omarchy **4.6.1**. It uses Python 3 and the standard library. Services require systemd; optional per-process TCP readings use `ss` from iproute2. No administrator access is requested.
+Taskline **0.3.3** targets Omarchy **4.6.1**. It uses Python 3 and the standard library. Services require systemd; optional per-process TCP readings use `ss` from iproute2. No administrator access is requested.
 
 ```sh
 omarchy plugin install https://github.com/Foxems/omarchy-taskline.git --enable
