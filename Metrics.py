@@ -51,6 +51,12 @@ def drm_client(info):
     return key, engines, memory
 
 
+def drm_capacities(info):
+    fields = dict(re.findall(r"^(drm-engine-capacity-[\w-]+):[ \t]*([^\n]+)", info, re.M))
+    return {"drm-engine-" + k.removeprefix("drm-engine-capacity-"): int(v)
+            for k, v in fields.items() if re.fullmatch(r"\d+", v.strip()) and int(v) > 0}
+
+
 def graphics(rows, previous, elapsed):
     current = {}
     for row in rows.values():
@@ -65,7 +71,8 @@ def graphics(rows, previous, elapsed):
             try:
                 if not os.readlink(f"{base}/fd/{fd}").startswith("/dev/dri/"):
                     continue
-                client = drm_client(Path(f"{base}/fdinfo/{fd}").read_text(errors="replace"))
+                info = Path(f"{base}/fdinfo/{fd}").read_text(errors="replace")
+                client = drm_client(info)
             except OSError:
                 continue
             if not client or client[0] in current:
@@ -77,7 +84,9 @@ def graphics(rows, previous, elapsed):
                 row["vram"] = row.get("vram", 0) + memory
             if elapsed > 0 and key in previous:
                 old = previous[key]
-                deltas = [engines[k] - old[k] for k in engines.keys() & old.keys() if engines[k] >= old[k]]
+                capacities = drm_capacities(info)
+                deltas = [(engines[k] - old[k]) / capacities.get(k, 1)
+                          for k in engines.keys() & old.keys() if engines[k] >= old[k]]
                 if deltas:
                     busy = max(deltas) / (elapsed * 10**7)
                     row["gpu"] = round(min(100, row.get("gpu", 0) + busy), 2)
@@ -106,8 +115,16 @@ def batteries(base=Path("/sys/class/power_supply")):
         unit = "ENERGY" if value("ENERGY_FULL") else "CHARGE"
         full, design = value(unit + "_FULL"), value(unit + "_FULL_DESIGN")
         seconds = value("TIME_TO_EMPTY_NOW")
-        if not seconds and watts and value("ENERGY_NOW"):
-            seconds = round(3600 * value("ENERGY_NOW") / 1e6 / watts)
+        if seconds is not None and seconds <= 0:
+            seconds = None
+        if seconds is None:
+            energy_now = value("ENERGY_NOW")
+            charge_now = value("CHARGE_NOW")
+            current_now = value("CURRENT_NOW")
+            if watts and energy_now is not None and energy_now > 0:
+                seconds = round(3600 * energy_now / 1e6 / watts)
+            elif charge_now is not None and charge_now > 0 and current_now is not None and current_now != 0:
+                seconds = round(3600 * charge_now / abs(current_now))
         result.append(dict(id=path.parent.name, status=data.get("STATUS"), charge=value("CAPACITY"),
                            health=100 * full / design if full and design else None, cycles=value("CYCLE_COUNT"),
                            full=full, design=design, energy=unit == "ENERGY", watts=watts,
