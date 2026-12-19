@@ -67,6 +67,7 @@ ShellRoot {
     property bool firstFrame: true
     property int shortcutStep: 0
     property int columnStep: 0
+    property real savedManagerWidth: 0
     property int frozenCount: 0
     property var frozenFrame: null
     onTriggered: {
@@ -108,6 +109,12 @@ ShellRoot {
           check(["10","2","1","2, 11","2, 4"].sort(Apps.compareLists).join("|") === "1|2|2, 4|2, 11|10", "numeric workspace sorting")
           const icons = Apps.iconIndex([{id:"org.valve.Steam",command:["/usr/bin/steam"],icon:"steam"}])
           check(Apps.iconFor(icons,"steamwebhelper") === "steam", "worker icon")
+          const mixedIcons = Apps.iconIndex([
+            {id:"other.app",command:["/usr/bin/demo"],icon:"wrong"},
+            {id:"Demo",icon:"right"},
+            {id:"another.app",command:["/usr/bin/Demo"],icon:"wrong2"}
+          ])
+          check(Apps.iconFor(mixedIcons,"demo") === "right", "mixed-case icon id priority")
           const footer = find(manager,item => item.objectName === "sidebarFooter")
           check(manager.compact || Math.abs(footer.y + footer.height - footer.parent.height) < 1, "anchored sidebar actions")
           const appRows = [
@@ -179,6 +186,22 @@ ShellRoot {
             check(table.offset > 0,"horizontal scroll")
             events.mouseWheel(table,20,cmd.mapToItem(table,0,12).y + table.lineHeight + table.gap,Qt.NoButton,Qt.ShiftModifier,0,120,0)
             check(table.offset === 0,"scroll back over rows")
+            const scrollTarget = Math.min(40, Math.floor(table.maxOffset / 2))
+            table.scrollBy(scrollTarget)
+            const offsetBefore = table.offset
+            const cmdEdge = cmd.width - 2
+            const cmdRightBefore = cmd.mapToItem(table,cmd.width,0).x
+            const scrollNameBefore = table.nameWidth
+            check(offsetBefore === scrollTarget && scrollTarget > 0,"scrolled before resizing")
+            events.mousePress(cmd,cmdEdge,12,Qt.LeftButton,0,0)
+            events.mouseMove(cmd,cmdEdge+40,12,0,Qt.LeftButton,0)
+            check(table.prefs.widths.command > 360,"resize scrolled command column")
+            check(table.offset === offsetBefore,"resize preserves pixel scroll offset")
+            check(Math.abs(table.nameWidth - scrollNameBefore) < 0.5,"name column stable during scrolled resize")
+            check(Math.abs(cmd.mapToItem(table,cmd.width,0).x - (cmdRightBefore + 40)) <= 2,"scrolled resize edge tracks pointer")
+            events.mouseRelease(cmd,cmdEdge+40,12,Qt.LeftButton,0,0)
+            check(table.offset === offsetBefore,"pixel scroll offset preserved after resize")
+            table.scrollBy(-offsetBefore)
             events.mouseClick(cmd,12,12,Qt.RightButton,0,0)
             step--
             return
@@ -193,20 +216,40 @@ ShellRoot {
           }
           if (columnStep === 5) {
             const edge = cpu.width - 2
+            const nameBefore = table.nameWidth
+            const cpuRightBefore = cpu.mapToItem(table,cpu.width,0).x
             events.mousePress(cpu,edge,12,Qt.LeftButton,0,0)
             events.mouseMove(cpu,edge+18,12,0,Qt.LeftButton,0)
-            events.mouseRelease(cpu,edge+18,12,Qt.LeftButton,0,0)
             check(table.prefs.widths.cpu > 90,"resize header edge")
+            check(Math.abs(table.nameWidth - nameBefore) < 0.5,"name column stays stable while resizing")
+            check(Math.abs(cpu.mapToItem(table,cpu.width,0).x - (cpuRightBefore + 18)) <= 2,"resize edge tracks pointer")
+            events.mouseRelease(cpu,edge+18,12,Qt.LeftButton,0,0)
+            check(Math.abs(table.nameWidth - nameBefore) < 0.5,"name column does not jump on release")
+            check(Math.abs(cpu.mapToItem(table,cpu.width,0).x - (cpuRightBefore + 18)) <= 2,"resize edge does not jump on release")
+            savedManagerWidth = manager.width
+            manager.width = savedManagerWidth < 700 ? 1026 : 520
             step--
             return
           }
           if (columnStep === 6) {
+            check(table.pinnedNameWidth === -1
+              && Math.abs(table.nameWidth - Math.max(table.minNameWidth, table.width - table.gap - table.dataWidth)) < 0.5,
+              "responsive layout updates name column")
+            manager.width = savedManagerWidth
+            step--
+            return
+          }
+          if (columnStep === 7) {
             const target = cpu.width + header("rss").width * 0.7
             events.mousePress(cpu,12,12,Qt.LeftButton,0,0)
             events.mouseMove(cpu,target,12,0,Qt.LeftButton,0)
             events.mouseRelease(cpu,target,12,Qt.LeftButton,0,0)
             check(table.fields[1] === "cpu" && table.sortKey === "cpu" && table.descending,"drag without sorting")
+            table.sortBy("pid")
+            check(table.prefs.widths.cpu > 90 && table.sortKey === "pid" && !table.descending,"changed column state before reset")
             table.prefs.resetColumns()
+            check(table.prefs.order === table.prefs.defaults && table.prefs.sizes === "{}"
+              && table.prefs.sort === "cpu" && table.prefs.descending && table.pinnedNameWidth === -1,"reset restores column defaults")
             step--
             return
           }
@@ -232,6 +275,39 @@ ShellRoot {
           table.ask("end")
           table.sourceFeed.frame = {ram: 1024, rows: [Object.assign({}, table.selected, {start: 18})]}
           check(!table.selected && !table.pending, "reused PID cancels confirmation")
+          const gRow = {group:"1:demo", pid:1, command:"aaa", state:"A", parent:0, nice:-20}
+          const pRow = {pid:99, command:"zzz", state:"Z", parent:50, nice:19}
+          for (const field of ["command","pid","state","parent","nice"]) {
+            check(table.displayValue(gRow, field) === null, "hidden group field " + field)
+            check(table.compareRows(gRow, pRow, field, false) > 0, "group sorts after plain asc on " + field)
+            check(table.compareRows(gRow, pRow, field, true) > 0, "group sorts after plain desc on " + field)
+          }
+          const groupedWs = Apps.group(
+            [
+              {pid:1,uid:1,start:1,cpu:1,rss:10,threads:1,command:"a",state:"R",parent:0,nice:0},
+              {pid:2,uid:2,start:1,cpu:1,rss:10,threads:1,command:"b",state:"S",parent:1,nice:5}
+            ],
+            new Map([[1,[{id:"g1",workspace:""}]],[2,[{id:"g2",workspace:"2"}]]]),
+            [], ()=>true, (a,b) => table.compareRows(a,b,"workspace",false)
+          )
+          check(groupedWs[0].group === "2:g2" && groupedWs[1].group === "1:g1", "empty group workspace sorts last")
+          table.prefs.change("command", 0)
+          table.sourceFeed.frame = {ram: 1024, rows: [
+            {name:"empty", command:"", user:"", state:"", pid:1, start:1, cpu:10, rss:10, allowed:true, threads:1, age:1, parent:0},
+            {name:"null", command:null, user:null, state:null, pid:2, start:1, cpu:10, rss:10, allowed:true, threads:1, age:1, parent:0},
+            {name:"alpha", command:"alpha", user:"a", state:"R", pid:3, start:1, cpu:10, rss:10, allowed:true, threads:1, age:1, parent:0},
+            {name:"beta", command:"beta", user:"b", state:"S", pid:4, start:1, cpu:10, rss:10, allowed:true, threads:1, age:1, parent:0}
+          ]}
+          table.sortBy("command")
+          check(table.rows.map(r => r.name).join(",") === "alpha,beta,empty,null", "empty and null sort last ascending")
+          table.sortBy("command")
+          check(table.rows.map(r => r.name).join(",") === "beta,alpha,empty,null", "empty and null sort last descending")
+          if (!table.current) {
+            table.here = true
+            check(table.rows.length === 4, "here filter ignored without current workspace")
+            table.here = false
+          }
+          table.prefs.resetColumns()
           table.sourceFeed.frame = frozenFrame
           manager.go("settings")
           break

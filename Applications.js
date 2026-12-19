@@ -24,11 +24,12 @@ function iconIndex(entries) {
   const icons = new Map()
   for (const entry of entries) {
     if (!entry.icon) continue
+    const id = String(entry.id || "").toLowerCase()
     const command = String(entry.command?.[0] || "").split("/").pop()
     for (const name of [entry.id, entry.startupClass, command]) {
       if (!name || /^(env|flatpak|sh|bash|python3?|xdg-open|electron)$/i.test(name)) continue
       const key = name.toLowerCase()
-      if (!icons.has(key) || key === entry.id) icons.set(key,entry.icon)
+      if (!icons.has(key) || key === id) icons.set(key,entry.icon)
     }
   }
   return icons

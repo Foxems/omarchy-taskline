@@ -34,13 +34,40 @@ FocusScope {
     return icons
   }
   readonly property var fields: prefs.columns
+  property real pinnedNameWidth: -1
+  property int fieldCount: -1
+  readonly property real minNameWidth: Style.space(narrow ? 118 : 176)
   readonly property real dataWidth: fields.reduce((sum,k) => sum + prefs.widthFor(k), 0)
-  readonly property real nameWidth: Math.max(Style.space(narrow ? 118 : 176), width - gap - dataWidth)
+  readonly property real nameWidth: pinnedNameWidth >= 0
+    ? Math.max(minNameWidth, Math.min(Math.max(minNameWidth, width - gap - 1), pinnedNameWidth))
+    : Math.max(minNameWidth, width - gap - dataWidth)
   readonly property real viewport: Math.max(1, width - gap - nameWidth)
-  readonly property real offset: Math.round(scroll.position * dataWidth)
+  property real scrollOffset: 0
+  readonly property real maxOffset: Math.max(0, dataWidth - viewport)
+  readonly property real offset: Math.round(Math.max(0, Math.min(maxOffset, scrollOffset)))
+  property bool syncingScroll: false
   property int insertion: -1
+  function setOffset(value) {
+    const next = Math.max(0, Math.min(maxOffset, value))
+    scrollOffset = next
+    syncingScroll = true
+    scroll.position = dataWidth > 0 ? Math.min(maxOffset / dataWidth, next / dataWidth) : 0
+    syncingScroll = false
+  }
   function scrollBy(delta) {
-    scroll.position = Math.max(0, Math.min(1 - scroll.size, scroll.position + delta / Math.max(1,dataWidth)))
+    setOffset(offset + delta)
+  }
+  onWidthChanged: pinnedNameWidth = -1
+  onFieldsChanged: {
+    if (fieldCount >= 0 && fields.length !== fieldCount) pinnedNameWidth = -1
+    fieldCount = fields.length
+  }
+  Component.onCompleted: fieldCount = fields.length
+  onMaxOffsetChanged: setOffset(scrollOffset)
+  onDataWidthChanged: setOffset(scrollOffset)
+  Connections {
+    target: table.prefs
+    function onSizesChanged() { if (table.prefs.sizes === "{}") table.pinnedNameWidth = -1 }
   }
   function dropIndex(x) {
     let left = nameWidth - offset
@@ -78,9 +105,23 @@ FocusScope {
     }
     return titles
   }
+  function displayValue(row, field) {
+    const raw = row?.group && ["command","pid","state","parent","nice"].includes(field) ? null : row?.[field]
+    return raw == null || raw === "" ? null : raw
+  }
+  function compareRows(a, b, key, desc) {
+    const direction = desc ? -1 : 1
+    const x = displayValue(a, key), y = displayValue(b, key)
+    if (x == null && y != null) return 1
+    if (y == null && x != null) return -1
+    if (key === "workspace" && x && y && x !== y) return direction * Apps.compareLists(x,y)
+    if (x !== y) return x < y ? -direction : direction
+    if (key === "cpu" && a.rss !== b.rss) return b.rss - a.rss
+    return a.pid - b.pid
+  }
   readonly property var rows: {
     const key = sortKey
-    const direction = descending ? -1 : 1
+    const desc = descending
     const filter = query
     const list = []
     for (const r of sourceFeed.frame?.rows || []) {
@@ -90,17 +131,9 @@ FocusScope {
     }
     const matches = r => !filter || r.name.toLowerCase().includes(filter) || String(r.pid).includes(filter)
         || r.user.toLowerCase().includes(filter) || !!r.windows?.some(w => w.title.toLowerCase().includes(filter))
-    const compare = (a, b) => {
-      const x = a[key], y = b[key]
-      if (x == null && y != null) return 1
-      if (y == null && x != null) return -1
-      if (key === "workspace" && x && y && x !== y) return direction * Apps.compareLists(x,y)
-      if (x !== y) return x < y ? -direction : direction
-      if (key === "cpu" && a.rss !== b.rss) return b.rss - a.rss
-      return a.pid - b.pid
-    }
+    const compare = (a, b) => compareRows(a, b, key, desc)
     const result = appsOnly ? Apps.group(list, windows, expanded, matches, compare) : list.filter(matches).sort(compare)
-    if (!here) return result
+    if (!here || !current) return result
     let include = false
     return result.filter(r => {
       if (!r.child) include = !!r.windows?.some(w => w.workspace === current)
@@ -248,7 +281,10 @@ FocusScope {
       cursorShape: Qt.SizeHorCursor
       preventStealing: true
       property real origin
-      onPressed: event => origin = mapToItem(table,event.x,0).x - cell.width
+      onPressed: event => {
+        table.pinnedNameWidth = table.nameWidth
+        origin = mapToItem(table,event.x,0).x - cell.width
+      }
       onPositionChanged: event => {
         if (pressed) table.prefs.resize(cell.field,mapToItem(table,event.x,0).x - origin - cell.width)
       }
@@ -319,10 +355,9 @@ FocusScope {
             width: table.prefs.widthFor(field)
             title: table.prefs.title(table.strings,field)
             numeric: !["user","state","command"].includes(field)
-            readonly property var raw: columns.task?.group && ["command","pid","state","parent","nice"].includes(field)
-              ? null : columns.task?.[field]
+            readonly property var raw: table.displayValue(columns.task, field)
             value: {
-              if (raw == null || raw === "") return "—"
+              if (raw == null) return "—"
               if (field === "state") return table.strings.t(table.stateKeys[raw] || "unknown",raw)
               if (["cpu","gpu"].includes(field)) return Format.percent(I18n.formatNumber,raw)
               if (["rss","vram"].includes(field)) return Format.size(I18n.formatNumber,raw)
@@ -460,7 +495,7 @@ FocusScope {
           }
           Control {
             anchors.horizontalCenter: parent.horizontalCenter
-            visible: !!table.sourceFeed.frame?.rows && (!!table.query || table.here || table.mine || table.appsOnly)
+            visible: !!table.sourceFeed.frame?.rows && (!!table.query || (table.here && !!table.current) || table.mine || table.appsOnly)
             text: table.strings.t("clearFilters")
             bordered: true
             onClicked: {
@@ -481,7 +516,9 @@ FocusScope {
       active: true
       visible: size < 1
       size: Math.min(1,table.viewport / Math.max(1,table.dataWidth))
-      onSizeChanged: if (position > 1 - size) position = 1 - size
+      onPositionChanged: if (!table.syncingScroll)
+        table.scrollOffset = Math.max(0, Math.min(table.maxOffset, position * table.dataWidth))
+      onSizeChanged: if (!table.syncingScroll) table.setOffset(table.scrollOffset)
     }
     PanelSeparator { Layout.fillWidth: true }
     RowLayout {
@@ -589,14 +626,14 @@ FocusScope {
               text: table.prefs.title(table.strings,modelData)
               onClicked: {
                 table.prefs.change(modelData,0)
-                if (chosen) scroll.position = 0
+                if (chosen) table.setOffset(0)
               }
             }
           }
           Control {
             Layout.columnSpan: 2
             text: table.strings.t("resetColumns")
-            onClicked: { table.prefs.resetColumns(); scroll.position = 0 }
+            onClicked: { table.prefs.resetColumns(); table.setOffset(0) }
           }
         }
       }
