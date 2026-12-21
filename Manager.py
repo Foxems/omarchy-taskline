@@ -178,8 +178,18 @@ def handle(mode, request):
     return dict(load(mode), message="saved" if mode == "startup" else "serviceDone")
 
 
-if __name__ == "__main__":
+def respond(mode, request):
     try:
-        print(json.dumps(handle(sys.argv[1], json.loads(sys.argv[2]))))
-    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
-        print(json.dumps(dict(rows=[], message="manageError")))
+        return handle(mode, request)
+    except subprocess.TimeoutExpired:
+        message = "serviceSlow"
+    except subprocess.CalledProcessError:
+        message = "serviceFailed"
+    except (OSError, ValueError, IndexError):
+        message = "manageError"
+    # The change may have partly applied, so report the state it left behind.
+    return dict(load(mode), message=message)
+
+
+if __name__ == "__main__":
+    print(json.dumps(respond(sys.argv[1], json.loads(sys.argv[2]))))

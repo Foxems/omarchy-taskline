@@ -14,6 +14,9 @@ PAGE = os.sysconf("SC_PAGE_SIZE")
 UID = os.getuid()
 MAX_ROWS = 8192
 PROTECTED = {1, os.getpid(), os.getppid()}
+# Ending one of these ends the desktop session. Linux truncates names to 15 bytes.
+SESSION = {"Hyprland", "start-hyprland", "uwsm", "systemd", "(sd-pam)",
+           "dbus-broker", "dbus-broker-lau", "dbus-daemon"}
 
 
 def read(path):
@@ -295,7 +298,7 @@ def process(pid):
 
 def allowed(row):
     return (row["uid"] == UID and row["pid"] not in PROTECTED
-            and row["state"] not in "ZX" and row["name"] not in ("Hyprland", "systemd"))
+            and row["state"] not in "ZX" and row["name"] not in SESSION)
 
 
 def send_action(request, previous):

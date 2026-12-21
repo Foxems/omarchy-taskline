@@ -1,4 +1,5 @@
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -52,6 +53,20 @@ class ManagerTest(unittest.TestCase):
         self.assertFalse(any(c.args[0] in ("stop", "enable") for c in self.ctl.call_args_list))
         m.handle("services", request)
         self.ctl.assert_any_call("stop", "--", "demo.service")
+
+    def test_failed_action_still_reports_the_current_list(self):
+        listing = b'[{"unit":"demo.service","active":"failed","load":"loaded"}]'
+        for error, message in ((subprocess.CalledProcessError(1, "systemctl"), "serviceFailed"),
+                               (subprocess.TimeoutExpired("systemctl", 6), "serviceSlow")):
+            with self.subTest(message=message):
+                def run(verb, *args, **kwargs):
+                    if verb == "start":
+                        raise error
+                    return listing
+                self.ctl.side_effect = run
+                result = m.respond("services", dict(id="demo.service", action="start"))
+                self.assertEqual(result["message"], message)
+                self.assertEqual([row["id"] for row in result["rows"]], ["demo.service"])
 
     def test_empty_xdg_current_desktop_segments_are_ignored(self):
         autostart = self.system / "autostart"

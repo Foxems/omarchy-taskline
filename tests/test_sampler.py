@@ -71,6 +71,13 @@ class SamplerTest(unittest.TestCase):
             self.assertEqual((frame["cpu"], frame["rows"][0]["cpu"]), (25, 12.5))
             self.assertIsNone(sampler.sample()["rows"][0]["cpu"])
 
+    def test_session_processes_are_read_only(self):
+        row = dict(pid=987654, state="S", start=42, uid=t.UID)
+        self.assertTrue(t.allowed(dict(row, name="firefox")))
+        for name in ("Hyprland", "start-hyprland", "(sd-pam)", "uwsm", "dbus-broker", "dbus-broker-launch"):
+            with self.subTest(name=name):
+                self.assertFalse(t.allowed(dict(row, name=name[:15])))
+
     def test_signals_are_pinned_and_rechecked(self):
         row = dict(pid=987654, name="test", state="S", start=42, uid=t.UID)
         request = dict(row, action="end")
