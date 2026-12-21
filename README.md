@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>A task manager for the Omarchy bar and Switchboard.</b><br>
-  Click the pulse icon for a <a href="assets/quick.webp">quick reading</a>. Right-click to find a stuck process or inspect your hardware.
+  Click the pulse icon for a <a href="assets/quick.webp">quick reading</a>, then a reading to open its page. Right-click to find a stuck process or inspect your hardware.
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
 
 ## Install
 
-Taskline **0.3.3** targets Omarchy **4.6.1**. It uses Python 3 and the standard library. Services require systemd; optional per-process TCP readings use `ss` from iproute2. No administrator access is requested.
+Taskline **0.3.4** targets Omarchy **4.6.1**. It uses Python 3 and the standard library. Services require systemd; optional per-process TCP readings use `ss` from iproute2. No administrator access is requested.
 
 ```sh
 omarchy plugin install https://github.com/Foxems/omarchy-taskline.git --enable
@@ -40,15 +40,25 @@ Run `omarchy plugin disable foxems.taskline` to take Taskline off the bar withou
 
 ## Find a task
 
-Type a name, PID, window title or user. **Apps** groups windows and their workers; click a group to expand it. **This workspace** filters to windows on your current Hyprland workspace. **Mine only** hides other users' processes. Right-click a row to switch to a window, copy a process ID or see available actions. Click a column heading to sort, or **Pause** to keep rows still. Use the arrow keys to select a row, `Ctrl+F` to search and `Esc` to go back.
+Type a name, PID, window title or user. **Apps** groups windows and their workers; click a group to expand it. **This workspace** filters to windows on your current Hyprland workspace. **Mine only** hides other users' processes. Right-click a row to switch to a window, copy a process ID or see available actions. Click a column heading to sort, or **Pause** to keep rows still.
+
+| Key | Action |
+| --- | --- |
+| `↑` `↓`, `Page Up` `Page Down` | Select a row |
+| `Home` `End` | First or last row, when the search is empty |
+| `Enter` | Go to the window, or expand an app |
+| `←` `→` | Collapse or expand an app, when the search is empty |
+| `Delete` | End the selected task, after a confirmation |
+| `Menu` or `Shift+F10` | Open the actions for the row, then use `↑` `↓` |
+| `Ctrl+F`, `Esc` | Search, go back |
 
 Right-click any column heading to show or hide columns, or **Reset columns** to restore the default layout and sort. Drag headings to reorder and their right edges to resize. Use **Shift + scroll** or the horizontal scrollbar to see more columns. The name stays pinned. In **Apps**, expand a group to see individual PIDs, states, nice values and commands.
 
-[**Settings**](assets/settings.webp) also offers arrows to move columns and `+` / `−` to resize them. **Reset settings** restores all defaults. Preferences live in `$XDG_CONFIG_HOME/foxems.taskline.ini` (normally `~/.config/foxems.taskline.ini`) and remain after uninstall.
+[**Settings**](assets/settings.webp) also offers arrows to move columns and `+` / `−` to resize them. **Reset settings** restores all defaults after a second click. Preferences live in `$XDG_CONFIG_HOME/foxems.taskline.ini` (normally `~/.config/foxems.taskline.ini`) and remain after uninstall.
 
 **Owner** shows the process user. **Command Line** is off by default. When enabled, it reads up to 4 KiB of arguments per process from Linux procfs. Arguments can contain sensitive information and may differ from the original launch command. Unavailable values show a dash.
 
-Select a process to see its parent PID, thread count and age. **End task** sends `SIGTERM`. If the process won't exit, **Force quit** sends `SIGKILL` and can lose unsaved work. Both ask first and target one process, not its children. Taskline rechecks the process identity and signals it through a Linux PID file descriptor. Other users' processes and core session processes such as Hyprland are read-only.
+Select a process to see its parent PID, thread count and age. **End task** sends `SIGTERM`. If the process won't exit, **Force quit** sends `SIGKILL` and can lose unsaved work. Both ask first and target one process, not its children. Taskline rechecks the process identity and signals it through a Linux PID file descriptor. Other users' processes and core session processes such as Hyprland, uwsm and D-Bus are read-only.
 
 <p align="center"><img src="assets/divider.svg" width="100%" alt=""></p>
 
@@ -65,7 +75,7 @@ Select a process to see its parent PID, thread count and age. **End task** sends
 - For Hyprland, only simple standalone `o.launch_on_start("…")` lines in your `hypr/autostart.lua` are supported. Taskline comments out the line and can restore it. Custom scripts, other Lua expressions and arbitrary commented lines are not interpreted.
 - For eligible user services, **Enable** and **Disable** use `systemctl --user`. Enabled does not guarantee a service runs at login; disabled services can still start on demand.
 
-**Services** lists loaded units. Search by name, filter failed units or select **System** for a read-only view. Starting, stopping or restarting an eligible user service takes effect immediately after confirmation and can interrupt apps. Use **Refresh** to check the latest state. Some session services are read-only.
+**Services** lists loaded units. Search by name, filter failed units or select **System** for a read-only view. Starting, stopping or restarting an eligible user service takes effect immediately after confirmation and can interrupt apps. Use **Refresh** to check the latest state. Some session services are read-only. If a request fails, the list still shows the current state.
 
 ## Performance
 
@@ -111,5 +121,7 @@ python3 tests/smoke.py
 TEST_LANGUAGE=cs python3 tests/smoke.py
 python3 tests/shortcut_unload.py
 ```
+
+`python3 tests/gallery.py` renders the previews on this page from sample data. It needs ImageMagick.
 
 Part of [Omarchy Plugins](https://github.com/Foxems/omarchy-plugins) by Foxems. The device label/value layout in `Performance.qml` adapts `InfoPair` from [Omarchy's power panel](https://github.com/omacom/omarchy/tree/quattro/shell/plugins/panels/power). [MIT license](LICENSE).
