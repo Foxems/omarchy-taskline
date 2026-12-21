@@ -11,11 +11,17 @@ BarWidget {
   implicitHeight: vertical ? button.implicitHeight : barSize
   property bool opened: false
   property bool full: false
+  property string page: "processes"
   property bool popoutSwitchClosing: false
   readonly property bool locked: !!bar?.sessionLocked
   onLockedChanged: if (locked) close()
 
-  function open() { if (!locked) { full = true; opened = true } }
+  function open() { show("processes") }
+  function show(section) {
+    if (locked) return
+    page = section
+    full = opened = true
+  }
   function close() { opened = false }
   function closeForPopoutSwitch() {
     popoutSwitchClosing = true
@@ -26,7 +32,7 @@ BarWidget {
   function showView(expanded) {
     if (locked) return
     if (opened && full === expanded) close()
-    else { full = expanded; opened = true }
+    else { page = "processes"; full = expanded; opened = true }
   }
 
   Translations { id: catalog; directory: Qt.resolvedUrl("i18n") }
@@ -60,13 +66,14 @@ BarWidget {
     id: quick
     Taskline.QuickView {
       strings: catalog
-      onExpand: root.open()
+      onExpand: section => root.show(section)
       onDismiss: root.close()
     }
   }
   Component {
     id: manager
     Taskline.Dashboard {
+      startPage: root.page
       onDismiss: root.close()
     }
   }

@@ -40,6 +40,8 @@ FocusScope {
   Preferences { id: prefs }
   readonly property alias preferences: prefs
   property string previous: "processes"
+  property string startPage: "processes"
+  Component.onCompleted: if (startPage !== "processes") go(startPage)
   Feed { id: feed; full: true; preferences: prefs; columns: list.item?.fields || [] }
 
   function openSearch(text) {
@@ -67,11 +69,13 @@ FocusScope {
     if (embedded) returnToBoard()
     else dismiss()
   }
+  // The kernel reports whole percentages, so a decimal would be invented.
+  function charge(value) { return value == null ? "—" : I18n.formatNumber(value) + "%" }
   function value(key) {
     const d = dataNow
     if (utilities.some(item => item[0] === key)) return ""
     if (!d) return "—"
-    if (key === "battery") return Format.percent(I18n.formatNumber,d.batteries?.[0]?.charge)
+    if (key === "battery") return charge(d.batteries?.[0]?.charge)
     if (key === "processes") return d.rows ? strings.tn("count", d.rows.length).arg(I18n.formatNumber(d.rows.length)) : ""
     if (key === "cpu") return Format.percent(I18n.formatNumber, d.cpu)
     if (key === "gpu") return gpu?.asleep ? strings.t("sleeping") : Format.percent(I18n.formatNumber, gpu?.busy)
@@ -140,7 +144,6 @@ FocusScope {
           Layout.fillWidth: true
           text: tab.title
           font.pixelSize: page.compact && tab.width < Style.space(110) ? Style.font.bodySmall : Style.font.body
-          font.bold: !tab.utility || tab.selected
           color: tab.selected ? tab.tone : Commons.Color.popups.text
           horizontalAlignment: page.compact ? Text.AlignHCenter : Text.AlignLeft
         }
@@ -149,7 +152,7 @@ FocusScope {
           visible: !page.compact && !!text
           text: page.value(tab.sectionKey)
           font.pixelSize: Style.font.bodySmall
-          opacity: 0.8
+          opacity: 0.7
         }
       }
       Loader {
@@ -220,13 +223,12 @@ FocusScope {
       }
     }
     PanelSeparator { Layout.fillWidth: true }
-    Label {
+    Failure {
       visible: feed.failed
       Layout.fillWidth: true
       Layout.fillHeight: true
-      text: strings.t("failed")
-      wrapMode: Text.WordWrap
-      maximumLineCount: 4
+      strings: page.catalog
+      onRetry: feed.retry()
     }
     GridLayout {
       visible: !feed.failed

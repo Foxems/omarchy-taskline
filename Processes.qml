@@ -22,6 +22,13 @@ FocusScope {
   readonly property bool appsOnly: prefs.apps
   property var expanded: []
   property bool here: false
+  // A window that opens without focus has no process ID until Hyprland is asked.
+  onVisibleChanged: if (visible) Hyprland.refreshToplevels()
+  Connections {
+    target: Hyprland
+    enabled: table.visible
+    function onRawEvent(event) { if (event.name === "openwindow") Hyprland.refreshToplevels() }
+  }
   readonly property string current: Hyprland.focusedMonitor?.activeWorkspace?.name || ""
   readonly property bool contextOpen: menu.visible || chooser.visible
   readonly property var desktopIcons: prefs.icons ? Apps.iconIndex(DesktopEntries.applications.values) : new Map()
@@ -62,7 +69,10 @@ FocusScope {
     if (fieldCount >= 0 && fields.length !== fieldCount) pinnedNameWidth = -1
     fieldCount = fields.length
   }
-  Component.onCompleted: fieldCount = fields.length
+  Component.onCompleted: {
+    fieldCount = fields.length
+    if (visible) Hyprland.refreshToplevels()
+  }
   onMaxOffsetChanged: setOffset(scrollOffset)
   onDataWidthChanged: setOffset(scrollOffset)
   Connections {
@@ -169,6 +179,51 @@ FocusScope {
       list.positionViewAtIndex(i, ListView.Contain)
     }
   }
+  // Walk the controls of an open menu without leaving it.
+  function moveFocus(scope, forward) {
+    let item = Window.activeFocusItem
+    for (let i = 0; item && i < 200; i++) {
+      item = item.nextItemInFocusChain(forward)
+      for (let parent = item; parent; parent = parent.parent) {
+        if (parent !== scope) continue
+        if (item !== scope) {
+          item.forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason)
+          return
+        }
+        break
+      }
+    }
+  }
+  function openMenu(point) {
+    menu.point = point
+    menu.visible = true
+    menu.forceActiveFocus()
+  }
+  // Keys that edit text act on the table only when the search field has no use for them.
+  function handleKey(event) {
+    if (pending || contextOpen) return
+    const key = Util.readingKey(event)
+    const page = Math.max(1, Math.floor(list.height / list.rowHeight) - 1)
+    const group = selected?.group
+    if (key === Qt.Key_Down) step(1)
+    else if (key === Qt.Key_Up) step(-1)
+    else if (key === Qt.Key_PageDown) step(page)
+    else if (key === Qt.Key_PageUp) step(-page)
+    else if (key === Qt.Key_Home && !search.text) step(-rows.length)
+    else if (key === Qt.Key_End && !search.text) step(rows.length)
+    else if (key === Qt.Key_Right && !search.text && group && !expanded.includes(group)) toggle(selected)
+    else if (key === Qt.Key_Left && !search.text && expanded.includes(group)) toggle(selected)
+    else if (key === Qt.Key_Delete && !event.modifiers && !search.selectedText
+             && search.cursorPosition === search.length && selected?.allowed) ask("end")
+    else if (selected && (key === Qt.Key_Menu || key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)) {
+      list.positionViewAtIndex(pickedIndex, ListView.Contain)
+      openMenu(list.itemAtIndex(pickedIndex).mapToItem(table, nameWidth / 2, list.rowHeight))
+    } else if (key === Qt.Key_F && event.modifiers === Qt.ControlModifier) {
+      search.forceActiveFocus()
+      search.selectAll()
+    } else return
+    event.accepted = true
+  }
   function ask(action) {
     if (!selected?.allowed) return
     pending = action
@@ -196,16 +251,7 @@ FocusScope {
     if (pending) finish(false)
   }
   Keys.onEscapePressed: back()
-  Keys.onPressed: event => {
-    if (pending || contextOpen) return
-    if (event.key === Qt.Key_Down) step(1)
-    else if (event.key === Qt.Key_Up) step(-1)
-    else if (event.key === Qt.Key_F && event.modifiers === Qt.ControlModifier) {
-      search.forceActiveFocus()
-      search.selectAll()
-    } else return
-    event.accepted = true
-  }
+  Keys.onPressed: event => handleKey(event)
 
   component Cell: Label {
     id: cell
@@ -217,15 +263,17 @@ FocusScope {
     required property bool header
     readonly property bool sorted: table.sortKey === field
     text: header ? title + (sorted ? (table.descending ? " ↓" : " ↑") : "") : value
-    font.bold: header
     color: header && sorted ? Commons.Color.accent : Commons.Color.popups.text
-    opacity: header && !sorted ? 0.76 : 1
+    // Idle readings recede so the busy ones stand out.
+    property bool idle: false
+    opacity: header ? sorted ? 1 : 0.76 : idle ? 0.45 : 1
     height: table.lineHeight
     leftPadding: table.gap
     rightPadding: table.gap
     horizontalAlignment: numeric ? Text.AlignRight : Text.AlignLeft
     activeFocusOnTab: header
     Keys.onReturnPressed: if (header) table.sortBy(field)
+    Keys.onEnterPressed: if (header) table.sortBy(field)
     Keys.onSpacePressed: if (header) table.sortBy(field)
     Rectangle {
       z: -1
@@ -312,8 +360,8 @@ FocusScope {
       title: table.strings.t(table.appsOnly ? "apps" : "name")
       readonly property var row: columns.task
       leftPadding: table.gap + (row?.child ? Style.space(22) : 0) + (!header && table.prefs.icons ? Style.space(24) : 0)
-      value: row?.group ? (table.expanded.includes(row.group) ? "▾ " : "▸ ") + row.name + " (" + row.members.length + ")" : row?.name || "—"
-      font.bold: header || !!row?.group
+      value: row?.group ? (table.expanded.includes(row.group) ? "▾ " : "▸ ") + row.name + "  " + I18n.formatNumber(row.members.length) : row?.name || "—"
+      height: columns.height
       OpticalGlyph {
         visible: !identity.header && table.prefs.icons && !picture.visible
         x: picture.x
@@ -353,6 +401,8 @@ FocusScope {
           model: table.fields
           Cell {
             header: columns.header
+            height: columns.height
+            idle: raw == null || raw === 0 && !["pid","parent","nice"].includes(field)
             required property string modelData
             field: modelData
             width: table.prefs.widthFor(field)
@@ -397,8 +447,7 @@ FocusScope {
         placeholderText: table.strings.t(table.appsOnly ? "searchApps" : "search")
         maximumLength: 128
         focus: true
-        Keys.onDownPressed: table.step(1)
-        Keys.onUpPressed: table.step(-1)
+        Keys.onPressed: event => table.handleKey(event)
         Keys.onEscapePressed: table.back()
         onAccepted: {
           if (!table.selected) table.step(1)
@@ -446,8 +495,10 @@ FocusScope {
       ListView {
         id: list
         width: parent.width
-        height: Math.floor(parent.height / table.lineHeight) * table.lineHeight
-        anchors.verticalCenter: parent.verticalCenter
+        // Share the spare pixels between rows instead of leaving a band above them.
+        readonly property int rowCount: Math.max(1, Math.floor(parent.height / table.lineHeight))
+        readonly property int rowHeight: Math.max(table.lineHeight, Math.floor(parent.height / rowCount))
+        height: Math.min(parent.height, rowCount * rowHeight)
         snapMode: ListView.SnapToItem
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -459,11 +510,11 @@ FocusScope {
           id: line
           required property int index
           readonly property var task: table.rows[index]
-          height: table.lineHeight
+          height: list.rowHeight
           width: list.width
           color: table.pickedIndex === index ? Util.alpha(Commons.Color.accent, 0.21)
                : mouse.containsMouse ? Util.alpha(Commons.Color.popups.text, 0.08) : "transparent"
-          Columns { task: line.task }
+          Columns { task: line.task; height: line.height }
           MouseArea {
             id: mouse
             anchors.fill: parent
@@ -477,9 +528,7 @@ FocusScope {
               table.picked = line.task
               search.forceActiveFocus()
               if (event.button === Qt.RightButton) {
-                menu.point = mapToItem(table,event.x,event.y)
-                menu.visible = true
-                menu.forceActiveFocus()
+                table.openMenu(mapToItem(table,event.x,event.y))
               } else if (line.task.group) table.toggle(line.task)
             }
             onDoubleClicked: event => {
@@ -537,7 +586,7 @@ FocusScope {
           text: table.sourceFeed.message ? table.strings.t(table.sourceFeed.message)
               : table.selected ? table.selected.name + (table.selected.group ? "" : "  ·  PID " + table.selected.pid)
                 + (table.selected.windows?.length ? "  ·  " + table.selected.windows.map(w => w.title).join(" · ") : "")
-              : table.appsOnly ? table.strings.t("apps") + "  ·  " + table.rows.filter(r => r.group).length
+              : table.appsOnly ? table.strings.t("apps") + "  ·  " + I18n.formatNumber(table.rows.filter(r => r.group).length)
               : table.strings.tn("count", list.count).arg(I18n.formatNumber(list.count))
         }
         Label {
@@ -595,6 +644,8 @@ FocusScope {
     onActiveFocusChanged: if (!activeFocus && visible) visible = false
     onVisibleChanged: if (!visible && table.visible) search.forceActiveFocus()
     Keys.onEscapePressed: visible = false
+    Keys.onDownPressed: table.moveFocus(chooser, true)
+    Keys.onUpPressed: table.moveFocus(chooser, false)
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onClicked: chooser.visible = false }
     Rectangle {
       x: Math.max(0, Math.min(chooser.point.x, parent.width - width))
@@ -604,13 +655,11 @@ FocusScope {
       color: Commons.Color.popups.background
       radius: Style.cornerRadius
       border.color: Commons.Color.accent
-      Flickable {
+      Pane {
+        arrows: false
         anchors.fill: parent
         anchors.margins: table.gap
-        clip: true
         contentHeight: choices.implicitHeight
-        boundsBehavior: Flickable.StopAtBounds
-        Controls.ScrollBar.vertical: Controls.ScrollBar { width: Style.space(4) }
         GridLayout {
           id: choices
           width: parent.width
@@ -627,6 +676,8 @@ FocusScope {
               iconText: chosen ? "󰄲" : "󰄱"
               iconColor: chosen ? Commons.Color.accent : Commons.Color.popups.text
               text: table.prefs.title(table.strings,modelData)
+              Accessible.role: Accessible.CheckBox
+              Accessible.checked: chosen
               onClicked: {
                 table.prefs.change(modelData,0)
                 if (chosen) table.setOffset(0)
@@ -650,6 +701,8 @@ FocusScope {
     onActiveFocusChanged: if (!activeFocus && visible) visible = false
     onVisibleChanged: if (!visible && table.visible) search.forceActiveFocus()
     Keys.onEscapePressed: visible = false
+    Keys.onDownPressed: table.moveFocus(menu, true)
+    Keys.onUpPressed: table.moveFocus(menu, false)
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onClicked: menu.visible = false }
     Rectangle {
       x: Math.max(0, Math.min(menu.point.x, parent.width - width))
@@ -659,14 +712,12 @@ FocusScope {
       color: Commons.Color.popups.background
       radius: Style.cornerRadius
       border.color: Commons.Color.accent
-      Flickable {
+      Pane {
+        arrows: false
         anchors.fill: parent
         anchors.margins: table.gap
         contentHeight: actions.implicitHeight
-        boundsBehavior: Flickable.StopAtBounds
         onVisibleChanged: if (visible) contentY = 0
-        Controls.ScrollBar.vertical: Controls.ScrollBar { width: Style.space(4) }
-        clip: true
         ColumnLayout {
           id: actions
           width: parent.width
@@ -783,9 +834,9 @@ FocusScope {
           onClicked: table.finish(false)
         }
         Control {
-          enabled: !!table.selected?.allowed && !table.sourceFeed.waiting
+          enabled: !!table.selected?.allowed
           text: table.pending ? table.strings.t(table.pending) : ""
-          foreground: Commons.Color.urgent
+          destructive: true
           bordered: true
           onClicked: table.finish(true)
         }

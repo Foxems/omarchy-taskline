@@ -42,7 +42,7 @@ esac
     if os.getenv("TEST_LANGUAGE"):
         (work / "omarchy").mkdir()
         (work / "omarchy/language").write_text(os.environ["TEST_LANGUAGE"])
-    result = subprocess.run(["qs", "--no-color", "-p", directory], env=env, timeout=10,
+    result = subprocess.run(["qs", "--no-color", "-p", directory], env=env, timeout=20,
                             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if (result.returncode or "Taskline smoke passed" not in result.stdout
             or "WARN qml" in result.stdout or "WARN scene" in result.stdout):

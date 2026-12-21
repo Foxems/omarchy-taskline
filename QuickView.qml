@@ -11,13 +11,13 @@ FocusScope {
   required property var strings
   readonly property var dataNow: feed.frame
   readonly property int gap: Style.space(12)
-  signal expand()
+  signal expand(string section)
   signal dismiss()
   implicitHeight: body.implicitHeight
   focus: true
   Keys.onEscapePressed: dismiss()
-  Keys.onReturnPressed: expand()
-  Keys.onEnterPressed: expand()
+  Keys.onReturnPressed: expand("processes")
+  Keys.onEnterPressed: expand("processes")
 
   Feed { id: feed; full: false }
   function tint(key) { return Format.metric(key,Commons.Color.popups.background,Commons.Color.accent) }
@@ -27,14 +27,50 @@ FocusScope {
     const unit = 1024 ** 3
     return I18n.formatNumber(used / unit, 2) + " / " + I18n.formatNumber(total / unit, 1) + " GiB"
   }
-  component Meter: ColumnLayout {
-    id: meter
+  // A reading that opens its page in the task manager.
+  component Reading: Item {
+    id: reading
     required property string metric
+    default property alias content: holder.data
+    readonly property bool hot: hit.containsMouse || activeFocus
+    Layout.fillWidth: true
+    implicitHeight: holder.implicitHeight
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: page.strings.t(metric)
+    Accessible.onPressAction: page.expand(metric)
+    Keys.onReturnPressed: page.expand(metric)
+    Keys.onEnterPressed: page.expand(metric)
+    Keys.onSpacePressed: page.expand(metric)
+    Rectangle {
+      anchors.fill: parent
+      anchors.margins: -Math.floor(page.gap / 2) + 1
+      radius: Style.cornerRadius
+      color: hit.pressed ? Util.alpha(page.tint(reading.metric), 0.22)
+        : reading.hot ? Util.alpha(page.tint(reading.metric), 0.12) : "transparent"
+      border.width: reading.activeFocus ? 1 : 0
+      border.color: page.tint(reading.metric)
+      Behavior on color { ColorAnimation { duration: Style.duration(100); easing.type: Easing.OutCubic } }
+    }
+    ColumnLayout {
+      id: holder
+      anchors.fill: parent
+      spacing: Style.space(5)
+    }
+    MouseArea {
+      id: hit
+      anchors.fill: parent
+      anchors.margins: -Math.floor(page.gap / 2) + 1
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: page.expand(reading.metric)
+    }
+  }
+  component Meter: Reading {
+    id: meter
     required property string label
     required property string value
     required property real fraction
-    Layout.fillWidth: true
-    spacing: Style.space(5)
     RowLayout {
       Layout.fillWidth: true
       Label { text: meter.label; Layout.fillWidth: true }
@@ -52,33 +88,34 @@ FocusScope {
       }
     }
   }
-  component Traffic: RowLayout {
+  component Traffic: Reading {
     id: traffic
-    required property string metric
     required property string label
     required property string first
     required property string second
     required property var rates
-    Layout.fillWidth: true
-    spacing: Style.space(12)
-    Label { text: traffic.label; Layout.fillWidth: true }
-    Repeater {
-      model: 2
-      RowLayout {
-        required property int index
-        Layout.preferredWidth: Style.space(106)
-        Layout.fillWidth: false
-        spacing: Style.space(4)
-        Label {
-          color: page.tint(traffic.metric)
-          text: parent.index ? traffic.second : traffic.first
-          font.bold: true
-        }
-        Label {
-          Layout.fillWidth: true
-          Layout.minimumWidth: 0
-          horizontalAlignment: Text.AlignRight
-          text: Format.rate(I18n.formatNumber, traffic.rates?.[parent.index])
+    RowLayout {
+      Layout.fillWidth: true
+      spacing: Style.space(12)
+      Label { text: traffic.label; Layout.fillWidth: true }
+      Repeater {
+        model: 2
+        RowLayout {
+          id: direction
+          required property int index
+          Layout.preferredWidth: Style.space(106)
+          Layout.fillWidth: false
+          spacing: Style.space(4)
+          Label {
+            color: page.tint(traffic.metric)
+            text: direction.index ? traffic.second : traffic.first
+          }
+          Label {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            horizontalAlignment: Text.AlignRight
+            text: Format.rate(I18n.formatNumber, traffic.rates?.[direction.index])
+          }
         }
       }
     }
@@ -149,13 +186,11 @@ FocusScope {
         rates: page.dataNow?.disk
       }
     }
-    Label {
+    Failure {
       visible: feed.failed
       Layout.fillWidth: true
-      Layout.fillHeight: true
-      text: page.strings.t("failed")
-      wrapMode: Text.WordWrap
-      maximumLineCount: 4
+      strings: page.strings
+      onRetry: feed.retry()
     }
     Control {
       visible: !feed.failed
@@ -164,7 +199,7 @@ FocusScope {
       text: page.strings.t("expand")
       bordered: true
       iconText: "󰨇"
-      onClicked: page.expand()
+      onClicked: page.expand("processes")
     }
   }
 }

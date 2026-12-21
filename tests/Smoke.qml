@@ -1,10 +1,12 @@
 import QtQuick
 import QtTest
 import Quickshell
+import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import "plugin" as Plugin
 import "plugin/Applications.js" as Apps
+import "plugin/Format.js" as Format
 
 ShellRoot {
   id: host
@@ -47,6 +49,10 @@ ShellRoot {
     }
     id: win
   }
+  Process {
+    id: killer
+    command: ["pkill","-P",String(Quickshell.processId),"-f","taskline.py full$"]
+  }
   function check(ok, why) {
     if (!ok) throw Error(why)
   }
@@ -67,6 +73,7 @@ ShellRoot {
     property bool firstFrame: true
     property int shortcutStep: 0
     property int columnStep: 0
+    property bool crashed: false
     property real savedManagerWidth: 0
     property int frozenCount: 0
     property var frozenFrame: null
@@ -125,6 +132,17 @@ ShellRoot {
           const grouped = Apps.group(appRows,new Map([[1,[{id:"demo",workspace:"2"}]]]),["1:demo"],()=>true,()=>0)
           check(grouped.length === 3 && grouped[0].cpu === 6 && grouped[0].rss === 40 && !grouped[0].allowed, "app totals and ownership")
           check(!quick.dataNow.rows && table.rows.length > 0, "quick and full modes")
+          const plain = (v, d = 0) => v.toFixed(d)
+          check(Format.size(plain,1023.7 * 1048576) === "1.0 GiB" && Format.size(plain,1023) === "1023 B"
+            && Format.size(plain,99.97 * 1048576) === "100 MiB" && Format.percent(plain,0.996) === "1.0%", "rounding at unit edges")
+          check(["30 s","1 min","1 min 5 s","15 min"].join() === [30,60,65,900].map(s => Format.span(plain,s)).join(), "time spans")
+          let opened = ""
+          const note = section => opened = section
+          quick.expand.connect(note)
+          const memory = find(quick,item => item.metric === "memory")
+          events.mouseClick(memory,12,8,Qt.LeftButton,0,0)
+          check(opened === "memory","quick reading opens its page")
+          quick.expand.disconnect(note)
           manager.forceActiveFocus()
           win.render()
           break
@@ -208,6 +226,14 @@ ShellRoot {
           }
           if (columnStep === 4) {
             const reset = find(table,item => item.text === catalog.t("resetColumns"))
+            if (!reset.activeFocus) {
+              reset.forceActiveFocus()
+              columnStep--
+              step--
+              return
+            }
+            const pane = find(table,item => item instanceof Plugin.Pane && item.visible)
+            check(reset.mapToItem(pane,0,reset.height).y <= pane.height + 1,"focused control scrolls into view")
             events.mouseClick(reset,12,12,Qt.LeftButton,0,0)
             check(table.prefs.order === table.prefs.defaults && table.sourceFeed.paused,"reset columns only")
             events.keyClick(Qt.Key_Escape,0,0)
@@ -282,6 +308,29 @@ ShellRoot {
           check(table.pending === "force", "confirm before force quit")
           events.keyClick(Qt.Key_Escape, 0, 0)
           check(!table.pending, "cancel action")
+          events.keyClick(Qt.Key_Delete, 0, 0)
+          check(table.pending === "end", "Delete asks before ending")
+          events.keyClick(Qt.Key_Escape, 0, 0)
+          table.filterBy("te")
+          table.step(1)
+          events.keyClick(Qt.Key_Home, 0, 0)
+          events.keyClick(Qt.Key_Delete, 0, 0)
+          check(!table.pending && table.query === "e", "Delete still edits the search")
+          events.keyClick(Qt.Key_Escape, 0, 0)
+          table.step(1)
+          events.keyClick(Qt.Key_Menu, 0, 0)
+          check(table.contextOpen, "menu key")
+          events.keyClick(Qt.Key_Down, 0, 0)
+          const copy = find(table, item => item.text === catalog.t("copyPid"))
+          check(copy.activeFocus, "arrow keys walk the menu")
+          events.keyClick(Qt.Key_Up, 0, 0)
+          check(table.contextOpen && !copy.activeFocus, "arrow keys stay in the menu")
+          events.keyClick(Qt.Key_Escape, 0, 0)
+          table.sourceFeed.waiting = true
+          table.sourceFeed.act(table.selected, "end")
+          check(table.sourceFeed.queued?.pid === 22 && table.sourceFeed.queued.action === "end", "confirmed action waits for the sample in flight")
+          table.sourceFeed.queued = null
+          table.sourceFeed.waiting = false
           table.ask("end")
           table.sourceFeed.frame = {ram: 1024, rows: [Object.assign({}, table.selected, {start: 18})]}
           check(!table.selected && !table.pending, "reused PID cancels confirmation")
@@ -334,6 +383,12 @@ ShellRoot {
             step--
             return
           }
+          manager.preferences.interval = 5
+          const reset = find(options,item => item.objectName === "resetSettings")
+          reset.clicked()
+          check(options.resetArmed && manager.preferences.interval === 5, "reset asks first")
+          reset.clicked()
+          check(!options.resetArmed && manager.preferences.interval === 2, "reset settings")
           manager.preferences.change("threads",0)
           check(manager.preferences.columns[0] === "threads", "show column")
           manager.preferences.icons = false
@@ -406,6 +461,30 @@ ShellRoot {
           win.render()
           break
         case 24:
+          table.sourceFeed.paused = false
+          manager.go("processes")
+          killer.running = true
+          break
+        case 25: {
+          if (!crashed) {
+            if (table) { step--; return }
+            crashed = true
+            const failure = find(manager,item => item instanceof Plugin.Failure)
+            check(failure?.visible && !table,"failure page")
+            win.render("failed")
+            step--
+            return
+          }
+          if (!table) {
+            find(manager,item => item instanceof Plugin.Failure).retry()
+            step--
+            return
+          }
+          if (!manager.dataNow?.rows) { step--; return }
+          check(table.rows.length > 0,"readings return after a retry")
+          break
+        }
+        case 26:
           console.log("Taskline smoke passed")
           Qt.quit()
         }

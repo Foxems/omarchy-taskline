@@ -73,7 +73,17 @@ FocusScope {
         manager.loaded = true
       }
     }
-    onRunningChanged: if (!running) manager.changing = false
+    onRunningChanged: if (running) started = false
+      else {
+        manager.changing = false
+        // A missing binary never starts, so no output or exit follows.
+        if (!started) {
+          manager.message = "manageError"
+          manager.loaded = true
+        }
+      }
+    property bool started: false
+    onStarted: started = true
     onExited: code => {
       manager.changing = false
       if (code) {
@@ -93,19 +103,15 @@ FocusScope {
         font.bold: true
         font.pixelSize: Style.font.heading
       }
-      Repeater {
-        model: manager.startup ? [] : ["yourServices","system"]
-        Control {
-          required property string modelData
-          text: manager.strings.t(modelData)
-          selected: manager.system === (modelData === "system")
-          enabled: !worker.running
-          onClicked: {
-            if (selected) return
-            manager.rows = []
-            manager.system = modelData === "system"
-            manager.refresh()
-          }
+      Segments {
+        visible: !manager.startup
+        labels: [manager.strings.t("yourServices"),manager.strings.t("system")]
+        current: manager.system ? 1 : 0
+        enabled: !worker.running
+        onPicked: index => {
+          manager.rows = []
+          manager.system = index === 1
+          manager.refresh()
         }
       }
       Control {
@@ -151,7 +157,8 @@ FocusScope {
       Layout.fillWidth: true
       maximumLineCount: 3
       wrapMode: Text.WordWrap
-      color: Commons.Color.accent
+      color: !worker.running && (["serviceFailed","manageError"].includes(manager.message) || manager.partial)
+        ? Commons.Color.urgent : Commons.Color.accent
       text: worker.running ? manager.strings.t("loading")
         : [manager.message ? manager.strings.t(manager.message) : "",
            manager.partial ? manager.strings.t("partial") : ""].filter(Boolean).join(" ")
@@ -208,7 +215,7 @@ FocusScope {
             Layout.fillWidth: true
             Layout.minimumWidth: 1
             spacing: Style.space(2)
-            Label { Layout.fillWidth: true; font.bold: true; text: line.modelData.name }
+            Label { Layout.fillWidth: true; text: line.modelData.name }
             Label { Layout.fillWidth: true; font.pixelSize: Style.font.bodySmall; opacity: 0.7; text: line.modelData.source }
           }
           Label {

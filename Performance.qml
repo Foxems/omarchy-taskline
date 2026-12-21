@@ -1,13 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls as Controls
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "Format.js" as Format
 
-Flickable {
+Pane {
   id: view
   required property var dashboard
   required property var history
@@ -26,20 +25,13 @@ Flickable {
   }
   readonly property bool ready: frame?.page === section
   readonly property int gap: Style.space(14)
-  readonly property int seconds: chart.ready ? Math.max(1, Math.round(chart.span)) : 0
   readonly property string modelName: section === "cpu" ? frame?.model || ""
     : section === "gpu" ? gpu?.name || "" : ""
   readonly property bool small: width < Style.space(600)
   property bool showVolumes: false
-  contentWidth: width
   contentHeight: body.implicitHeight
-  clip: true
-  boundsBehavior: Flickable.StopAtBounds
-  Controls.ScrollBar.vertical: Controls.ScrollBar { width: Style.space(7) }
   onSectionChanged: { contentY = 0; showVolumes = false }
   onShowVolumesChanged: contentY = 0
-  Keys.onDownPressed: contentY = Math.min(Math.max(0, contentHeight - height), contentY + Style.space(48))
-  Keys.onUpPressed: contentY = Math.max(0, contentY - Style.space(48))
 
   function num(value, precision = 0, unit = "") {
     return value == null ? "—" : I18n.formatNumber(value, precision) + unit
@@ -70,11 +62,6 @@ Flickable {
     return []
   }
 
-  component Heading: Label {
-    Layout.fillWidth: true
-    font.bold: true
-    font.pixelSize: Style.font.subtitle
-  }
   component Caption: Label {
     opacity: 0.72
     font.pixelSize: Style.font.bodySmall
@@ -110,7 +97,7 @@ Flickable {
     spacing: Style.space(6)
     RowLayout {
       Layout.fillWidth: true
-      Label { text: meter.label; Layout.fillWidth: true; font.bold: true }
+      Label { text: meter.label; Layout.fillWidth: true }
       Label { text: meter.detail }
     }
     Rectangle {
@@ -143,14 +130,12 @@ Flickable {
       Layout.fillWidth: true
       Label { text: view.strings.t(view.section); font.pixelSize: Style.space(23); font.bold: true }
       Item { Layout.fillWidth: true }
-      Repeater {
-        model: view.section === "gpu" && view.frame?.gpus?.length > 1 ? view.frame.gpus.length : 0
-        Control {
-          required property int index
-          text: "GPU " + view.frame.gpus[index].id.replace(/^card/, "")
-          selected: view.dashboard.gpuIndex === index
-          onClicked: view.dashboard.gpuIndex = index
-        }
+      Segments {
+        visible: view.section === "gpu" && labels.length > 1
+        Layout.rightMargin: view.gap
+        labels: (view.frame?.gpus || []).map(gpu => "GPU " + gpu.id.replace(/^card/, ""))
+        current: view.dashboard.gpuIndex
+        onPicked: index => view.dashboard.gpuIndex = index
       }
       Label {
         text: view.dashboard.value(view.section)
@@ -188,16 +173,13 @@ Flickable {
       }
       RowLayout {
         Layout.fillWidth: true
-        Caption { text: chart.ready ? view.strings.t("history").arg(view.num(view.seconds)) : ""; Layout.fillWidth: true }
-        Repeater {
-          model: [30,60,300,900]
-          Control {
-            required property int modelData
-            text: modelData === 30 ? "30 s" : modelData / 60 + " min"
-            selected: view.dashboard.preferences.seconds === modelData
-            horizontalPadding: Style.space(6)
-            onClicked: view.dashboard.preferences.seconds = modelData
-          }
+        Caption { text: chart.ready ? view.strings.t("history").arg(Format.span(I18n.formatNumber,Math.max(1,chart.span))) : ""; Layout.fillWidth: true }
+        Segments {
+          readonly property var spans: [30,60,300,900]
+          implicitHeight: Style.space(26)
+          labels: spans.map(s => Format.span(I18n.formatNumber,s))
+          current: spans.indexOf(view.dashboard.preferences.seconds)
+          onPicked: index => view.dashboard.preferences.seconds = spans[index]
         }
       }
       RowLayout {
@@ -215,7 +197,7 @@ Flickable {
         text: {
           const p = chart.hovered
           if (p) {
-            const label = view.strings.t("ago").arg(view.num(chart.endTime-p.time))
+            const label = view.strings.t("ago").arg(Format.span(I18n.formatNumber,chart.endTime-p.time))
             if (!chart.split) return label + "   " + view.pct(p[chart.field])
             return view.strings.t("directionStats").arg(label)
               .arg(view.strings.t(view.section === "network" ? "receive" : "read")).arg(view.rate(p[chart.field+"In"]))
@@ -241,7 +223,7 @@ Flickable {
       items: view.facts()
       perRow: view.section === "gpu" ? 3 : 4
     }
-    PanelSeparator { Layout.fillWidth: true }
+    PanelSeparator { Layout.fillWidth: true; visible: !["cpu","network"].includes(view.section) }
     Caption {
       visible: view.dashboard.paused && !view.ready && chart.ready
       Layout.fillWidth: true
@@ -276,7 +258,7 @@ Flickable {
           }
           Capacity {
             label: (pack.reading?.id || "") + "  ·  " + view.strings.t(pack.reading?.status || "Unknown","—")
-            detail: view.pct(pack.reading?.charge)
+            detail: view.dashboard.charge(pack.reading?.charge)
             percent: (pack.reading?.charge || 0) / 100
           }
           Facts {
@@ -298,7 +280,7 @@ Flickable {
     id: processor
     ColumnLayout {
       spacing: view.gap
-      Heading { text: view.strings.t("perCore") }
+      Section { title: view.strings.t("perCore") }
       GridLayout {
         Layout.fillWidth: true
         columns: view.small ? 2 : 4
@@ -312,7 +294,7 @@ Flickable {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
             spacing: Style.space(5)
-            Label { text: view.strings.t("core").arg(view.num(core.index)); font.bold: true }
+            Label { text: view.strings.t("core").arg(view.num(core.index)) }
             Repeater {
               model: view.cores[core.index]?.length || 0
               ColumnLayout {
@@ -385,15 +367,10 @@ Flickable {
       spacing: view.gap
       RowLayout {
         Layout.fillWidth: true
-        Control {
-          text: view.strings.t("drives")
-          selected: !view.showVolumes
-          onClicked: view.showVolumes = false
-        }
-        Control {
-          text: view.strings.t("volumes")
-          selected: view.showVolumes
-          onClicked: view.showVolumes = true
+        Segments {
+          labels: [view.strings.t("drives"),view.strings.t("volumes")]
+          current: view.showVolumes ? 1 : 0
+          onPicked: index => view.showVolumes = index === 1
         }
         Item { Layout.fillWidth: true }
       }
@@ -407,7 +384,7 @@ Flickable {
           spacing: Style.space(6)
           RowLayout {
             Layout.fillWidth: true
-            Label { Layout.fillWidth: true; text: (disk.info?.id || "") + "   " + (disk.info?.name || ""); font.bold: true }
+            Label { Layout.fillWidth: true; text: (disk.info?.id || "") + "   " + (disk.info?.name || "") }
             Caption { text: Format.temperature(I18n.formatNumber, disk.info?.temperature, "   ") + view.size(disk.info?.size) }
           }
           Facts {
@@ -439,7 +416,7 @@ Flickable {
     id: network
     ColumnLayout {
       spacing: view.gap
-      Heading { text: view.strings.t("adapters") }
+      Section { title: view.strings.t("adapters") }
       Repeater {
         model: view.frame?.interfaces?.length || 0
         ColumnLayout {
@@ -448,7 +425,7 @@ Flickable {
           readonly property var info: view.frame.interfaces?.[index]
           Layout.fillWidth: true
           spacing: Style.space(9)
-          Heading { text: adapter.info ? adapter.info.id + "   " + view.strings.t(adapter.info.state, adapter.info.state) : "" }
+          Label { Layout.fillWidth: true; text: adapter.info ? adapter.info.id + "   " + view.strings.t(adapter.info.state, adapter.info.state) : "" }
           Facts {
             items: [["receive", view.rate(adapter.info?.rates[0])], ["send", view.rate(adapter.info?.rates[1])],
                     ["received", view.size(adapter.info?.received)], ["sentTotal", view.size(adapter.info?.sent)]]

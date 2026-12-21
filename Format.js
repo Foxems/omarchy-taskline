@@ -10,18 +10,19 @@ function metric(key, background, accent) {
 function percent(n, value) {
   if (!Number.isFinite(value)) return "—"
   if (value > 0 && value < 0.01) return "<" + n(0.01, 2) + "%"
-  return n(value, value > 0 && value < 1 ? 2 : 1) + "%"
+  return n(value, value > 0 && value < 0.995 ? 2 : 1) + "%"
 }
 
 function size(n, value) {
   if (value == null) return "—"
   const units = ["B", "KiB", "MiB", "GiB", "TiB"]
   let unit = 0
-  while (value >= 1024 && unit < units.length - 1) {
+  // Step up before rounding would print 1024 of the smaller unit.
+  while (value >= (unit ? 1023.5 : 1024) && unit < units.length - 1) {
     value /= 1024
     unit++
   }
-  return n(value, unit && value < 100 ? 1 : 0) + " " + units[unit]
+  return n(value, unit && value < 99.95 ? 1 : 0) + " " + units[unit]
 }
 
 function rate(n, value) {
@@ -30,6 +31,13 @@ function rate(n, value) {
 
 function temperature(n, value, suffix = "") {
   return value == null ? "" : n(value, 0) + " °C" + suffix
+}
+
+function span(n, seconds) {
+  const total = Math.round(seconds)
+  const minutes = Math.floor(total / 60), rest = total % 60
+  if (!minutes) return n(total) + " s"
+  return n(minutes) + " min" + (rest ? " " + n(rest) + " s" : "")
 }
 
 function duration(n, seconds) {

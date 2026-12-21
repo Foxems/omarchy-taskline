@@ -22,7 +22,8 @@ Rectangle {
   implicitHeight: Style.space(30)
   implicitWidth: !text ? implicitHeight : caption.implicitWidth + iconSpace + 2 * horizontalPadding
   readonly property int iconSpace: iconText ? Style.space(22) : 0
-  color: selected ? Qt.alpha(Commons.Color.accent,0.16) : hot ? Qt.alpha(foreground,0.09) : "transparent"
+  color: mouse.pressed ? Qt.alpha(Commons.Color.accent,0.28)
+    : selected ? Qt.alpha(Commons.Color.accent,mouse.containsMouse ? 0.24 : 0.16) : hot ? Qt.alpha(foreground,0.09) : "transparent"
   radius: Style.cornerRadius
   border.width: activeFocus || (bordered && !selected) ? 1 : 0
   border.color: activeFocus ? Commons.Color.accent : Qt.alpha(foreground,0.22)
@@ -31,9 +32,10 @@ Rectangle {
   Accessible.role: Accessible.Button
   Accessible.name: text || tooltipText
   Accessible.onPressAction: if (enabled) clicked()
-  Keys.onReturnPressed: clicked()
-  Keys.onEnterPressed: clicked()
-  Keys.onSpacePressed: clicked()
+  // A held key must not run on into whatever the first press opened.
+  Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
+  Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
+  Keys.onSpacePressed: event => { if (!event.isAutoRepeat) clicked() }
   Row {
     id: row
     x: chip.leftAlign ? chip.horizontalPadding : Math.round((parent.width-width)/2)
@@ -54,7 +56,6 @@ Rectangle {
       width: Math.max(0, Math.min(implicitWidth,chip.width - 2 * chip.horizontalPadding - chip.iconSpace))
       text: chip.text
       color: chip.ink
-      font.bold: chip.selected
       height: chip.height
     }
   }

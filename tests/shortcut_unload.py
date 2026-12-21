@@ -19,8 +19,8 @@ def main():
             shutil.copytree(SHELL / name, work / name)
         plugin = work / "plugin"
         shutil.copytree(REPO / "i18n", plugin / "i18n")
-        for name in ("Control.qml", "Label.qml", "Options.qml", "Preferences.qml", "Shortcut.py"):
-            shutil.copy(REPO / name, plugin / name)
+        for source in [*REPO.glob("*.qml"), *REPO.glob("*.js"), REPO / "Shortcut.py"]:
+            shutil.copy(source, plugin)
         bindings = work / "hypr/bindings.lua"
         state = work / "state"
         fake = work / "hyprctl"

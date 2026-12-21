@@ -18,6 +18,7 @@ Item {
   property bool failed: false
   property bool waiting: false
   property bool resetPending: false
+  property var queued: null
   property string message: ""
 
   function request(payload) {
@@ -42,9 +43,21 @@ Item {
     points = recent.slice(-900).concat(point)
   }
   function act(row, action) {
-    if (failed || waiting || !row?.allowed) return
-    request({pid: row.pid, start: row.start, name: row.name, action})
+    if (failed || !row?.allowed) return
+    const payload = {pid: row.pid, start: row.start, name: row.name, action}
+    if (waiting) queued = payload
+    else request(payload)
   }
+  function retry() {
+    if (!failed || worker.running) return
+    failed = waiting = resetPending = false
+    queued = frame = null
+    points = []
+    worker.running = true
+  }
+  readonly property string optional: columns.slice().sort().join()
+  // Fill a newly shown column now instead of at the next interval.
+  onOptionalChanged: if (frame && page === "processes" && !waiting && !failed && !paused) request({})
   onPausedChanged: {
     if (paused) {
       refresh.stop()
@@ -72,7 +85,8 @@ Item {
     stdinEnabled: true
     Component.onCompleted: running = true
     onStarted: feed.request({})
-    onExited: {
+    // A missing python3 never starts, so it never reports an exit either.
+    onRunningChanged: if (!running) {
       refresh.stop()
       feed.failed = true
     }
@@ -85,9 +99,12 @@ Item {
             feed.message = next.status
             clearMessage.restart()
           }
-          if (feed.resetPending) {
+          const action = feed.queued
+          if (feed.resetPending || action) {
+            const reset = feed.resetPending ? {reset: true} : {}
             feed.resetPending = false
-            feed.request({reset:true})
+            feed.queued = null
+            feed.request(Object.assign(reset, action))
             return
           }
           if (feed.paused && feed.frame) return
@@ -99,7 +116,7 @@ Item {
           feed.frame = next
           if (!feed.paused) {
             // Get two real rate measurements before settling into the chosen cadence.
-            refresh.interval = next.cpu === null || (feed.full && feed.points.length < 3)
+            refresh.interval = next.status || next.cpu === null || (feed.full && feed.points.length < 3)
               || (next.rows?.length && next.rows[0].cpu === null) ? 450
               : 1000 * ([1,2,5].includes(feed.preferences?.interval) ? feed.preferences.interval : 2)
             refresh.restart()

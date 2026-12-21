@@ -1,19 +1,19 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls as Controls
 import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
-import qs.Ui
 
-Flickable {
+Pane {
   id: options
   required property var prefs
   required property var strings
   property string shortcutState: ""
   property string shortcutMessage: ""
   property var pendingFocus: null
+  property bool resetArmed: false
+  Timer { interval: 4000; running: options.resetArmed; onTriggered: options.resetArmed = false }
   readonly property bool changing: shortcut.running && shortcut.action !== "status"
   function changeColumn(field, direction, action, restore) {
     pendingFocus = restore ? { field: field, action: action } : null
@@ -69,33 +69,8 @@ Flickable {
     }
   }
   signal done()
-  clip: true
-  contentWidth: width
   contentHeight: body.implicitHeight
-  boundsBehavior: Flickable.StopAtBounds
-  Controls.ScrollBar.vertical: Controls.ScrollBar {
-    width: Style.space(6)
-    policy: Controls.ScrollBar.AsNeeded
-    active: true
-  }
-  Keys.onDownPressed: contentY = Math.min(Math.max(0,contentHeight-height), contentY + Style.space(36))
-  Keys.onUpPressed: contentY = Math.max(0,contentY - Style.space(36))
   Keys.onEscapePressed: if (!changing) done()
-  component Section: RowLayout {
-    property alias title: heading.text
-    Layout.fillWidth: true
-    Layout.preferredHeight: Style.space(28)
-    spacing: Style.space(10)
-    Label {
-      id: heading
-      font.capitalization: Font.AllUppercase
-      font.bold: true
-      font.letterSpacing: 1
-      font.pixelSize: Style.font.bodySmall
-      color: Commons.Color.accent
-    }
-    PanelSeparator { Layout.fillWidth: true }
-  }
   ColumnLayout {
     id: body
     width: parent.width - Style.space(14)
@@ -107,38 +82,38 @@ Flickable {
         Layout.minimumWidth: 0
         Layout.leftMargin: Style.space(6)
         visible: options.width >= Style.space(520)
-        text: "Taskline 0.3.3"
+        text: "Taskline 0.3.4"
         font.pixelSize: Style.font.bodySmall
         opacity: 0.65
       }
       Item { visible: options.width < Style.space(520); Layout.fillWidth: true }
-      Control { text: options.strings.t("reset"); onClicked: options.prefs.reset() }
+      Control {
+        objectName: "resetSettings"
+        text: options.strings.t(options.resetArmed ? "resetAgain" : "reset")
+        destructive: options.resetArmed
+        onClicked: {
+          if (options.resetArmed) options.prefs.reset()
+          options.resetArmed = !options.resetArmed
+        }
+      }
       Control { text: options.strings.t("done"); enabled: !options.changing; bordered: true; onClicked: options.done() }
     }
     Section { title: options.strings.t("appearance") }
     RowLayout {
       Label { Layout.fillWidth: true; text: options.strings.t("icons") }
-      ToggleSwitch {
+      Lever {
         checked: options.prefs.icons
-        trackHeight: Style.space(18)
-        Accessible.name: options.strings.t("icons")
-        activeFocusOnTab: true
-        hasCursor: activeFocus
-        Keys.onSpacePressed: toggled()
-        Keys.onReturnPressed: toggled()
+        label: options.strings.t("icons")
         onToggled: options.prefs.icons = !options.prefs.icons
       }
     }
     RowLayout {
       Label { Layout.fillWidth: true; text: options.strings.t("refresh") }
-      Repeater {
-        model: [1,2,5]
-        Control {
-          required property int modelData
-          text: modelData + " s"
-          selected: options.prefs.interval === modelData
-          onClicked: options.prefs.interval = modelData
-        }
+      Segments {
+        readonly property var steps: [1,2,5]
+        labels: steps.map(s => I18n.formatNumber(s) + " s")
+        current: steps.indexOf(options.prefs.interval)
+        onPicked: index => options.prefs.interval = steps[index]
       }
     }
     Section { title: options.strings.t("shortcut") }
@@ -149,17 +124,11 @@ Flickable {
         wrapMode: Text.WordWrap
         maximumLineCount: 2
       }
-      ToggleSwitch {
+      Lever {
         objectName: "tasklineShortcut"
         checked: options.shortcutState === "on" || options.shortcutState === "shadowed"
         enabled: !!options.shortcutState && !shortcut.running
-        opacity: enabled ? 1 : 0.5
-        trackHeight: Style.space(18)
-        Accessible.name: options.strings.t("shortcutLabel")
-        activeFocusOnTab: true
-        hasCursor: activeFocus
-        Keys.onSpacePressed: toggled()
-        Keys.onReturnPressed: toggled()
+        label: options.strings.t("shortcutLabel")
         onToggled: {
           if (!enabled) return
           shortcut.failed = false
